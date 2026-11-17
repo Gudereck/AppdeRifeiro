@@ -1,0 +1,31 @@
+# Sistema de Vendas e Cobrança
+
+Backend (.NET 10, EF Core, PostgreSQL) do sistema para lojas que vendem de porta em porta.
+As regras de negócio (RN-xx) estão no doc "Regras de negócio: Sistema de Vendas e Cobrança";
+o código e os testes citam esses códigos.
+
+## Estrutura
+
+| Pasta | O que tem |
+|---|---|
+| `src/Cobranca.Domain` | Entidades e regras, sem dependência de banco (parcelas: `Servicos/CalculadoraParcelas.cs`) |
+| `src/Cobranca.Infrastructure` | `CobrancaDbContext`, filtro global por loja (RN-02), migrations |
+| `src/Cobranca.Api` | API ASP.NET Core |
+| `tests/Cobranca.Domain.Tests` | Testes xUnit das regras |
+
+## Rodar
+
+```bash
+docker compose up -d
+dotnet tool restore
+dotnet ef database update --project src/Cobranca.Infrastructure --startup-project src/Cobranca.Api
+dotnet run --project src/Cobranca.Api
+dotnet test
+```
+
+## Provisório
+
+- A loja atual vem do header `X-Loja-Id` até o login existir.
+- Pagamento acima do saldo é recusado (dúvida em aberto "Pagamento a mais").
+- Máximo de 12 parcelas (suposição das dúvidas em aberto).
+- App do vendedor (offline): tecnologia ainda não escolhida.
