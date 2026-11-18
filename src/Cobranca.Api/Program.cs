@@ -59,6 +59,16 @@ builder.Services.AddCors(o => o.AddDefaultPolicy(p => p.WithOrigins(origens).All
 
 var app = builder.Build();
 
+// Em produção (Docker) o banco é atualizado ao iniciar: Banco__MigrarAoIniciar=true.
+if (app.Configuration.GetValue<bool>("Banco:MigrarAoIniciar"))
+{
+    using var escopo = app.Services.CreateScope();
+    await escopo.ServiceProvider.GetRequiredService<CobrancaDbContext>().Database.MigrateAsync();
+}
+
+if (args.FirstOrDefault() == CriarLoja.Comando)
+    return await CriarLoja.ExecutarAsync(app.Services, args[1..]);
+
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 app.UseCors();
@@ -78,7 +88,8 @@ ClientesEndpoints.Mapear(app);
 VendasEndpoints.Mapear(app);
 EquipeEndpoints.Mapear(app);
 
-app.Run();
+await app.RunAsync();
+return 0;
 
 /// <summary>Visível para os testes de integração (WebApplicationFactory).</summary>
 public partial class Program;
