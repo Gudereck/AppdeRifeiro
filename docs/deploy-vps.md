@@ -6,83 +6,93 @@ Tudo roda em Docker, com três containers:
 |---|---|
 | `postgres` | Banco. Não fica exposto na internet. |
 | `api` | API .NET. Aplica as migrations sozinha ao subir. |
-| `web` | Caddy: serve o front-end, repassa `/api/*` para a API e faz o HTTPS (certificado Let's Encrypt automático). |
+| `web` | Caddy: serve o front-end, repassa `/api/*` para a API e, com domínio, faz o HTTPS (Let's Encrypt automático). |
 
-Endereços depois de subir: o sistema em `https://SEU_DOMINIO/` e a API em `https://SEU_DOMINIO/api/...`
-(ex.: `/api/saude`).
+Sem domínio, o sistema abre em `http://IP_DA_VPS/` e a API em `http://IP_DA_VPS/api/...` (ex.: `/api/saude`).
 
-## 1. Preparar a VPS (uma vez só)
+## Deploy automático (GitHub Actions)
 
-Funciona em Ubuntu/Debian. Entre na VPS por SSH e instale o Docker:
+A cada push na `main`, o workflow `.github/workflows/deploy.yml` envia o código para a VPS por SSH
+e roda `deploy/remote-deploy.sh` lá. Na primeira vez, esse script instala o Docker e cria o
+`~/appderifeiro/.env` com uma senha aleatória para o banco. Não precisa instalar nada na VPS à mão.
+
+Na VPS, o código fica em `~/appderifeiro/codigo` (substituído a cada deploy) e o `.env` em
+`~/appderifeiro/.env` (criado uma vez e nunca sobrescrito).
+
+### Configuração (uma vez só)
+
+**1. Criar uma chave SSH só para o deploy.** No seu computador (Linux, Mac ou PowerShell do Windows):
+
+```bash
+ssh-keygen -t ed25519 -f deploy_vps -N "" -C "deploy github"
+```
+
+Isso cria `deploy_vps` (chave privada) e `deploy_vps.pub` (chave pública).
+
+**2. Autorizar a chave na VPS.** Use o usuário com que você já entra (de preferência `root`):
+
+```bash
+ssh-copy-id -i deploy_vps.pub root@IP_DA_VPS
+```
+
+Sem `ssh-copy-id` (Windows): entre na VPS e cole o conteúdo de `deploy_vps.pub` numa linha nova de
+`~/.ssh/authorized_keys`.
+
+Teste: `ssh -i deploy_vps root@IP_DA_VPS` deve entrar sem pedir senha.
+
+**3. Cadastrar os secrets no GitHub.** No repositório: **Settings → Secrets and variables → Actions →
+New repository secret**:
+
+| Nome | Valor |
+|---|---|
+| `VPS_HOST` | IP da VPS |
+| `VPS_USER` | `root` (ou o usuário do passo 2) |
+| `VPS_SSH_KEY` | conteúdo inteiro do arquivo `deploy_vps` (a chave **privada**, incluindo as linhas `-----BEGIN` e `-----END`) |
+| `VPS_PORT` | só se o SSH não estiver na porta 22 |
+
+Depois disso, apague o `deploy_vps` do seu computador ou guarde-o num lugar seguro.
+
+> Usuário que não é `root`: ele precisa de `sudo` sem senha, porque o script usa `sudo` para o Docker.
+
+**4. Liberar as portas 80 e 443** no firewall do painel do provedor da VPS, se ele tiver um.
+Se o `ufw` estiver ligado na VPS, o script libera essas portas sozinho.
+
+**5. Rodar.** Faça um push na `main` ou abra **Actions → Deploy VPS → Run workflow**.
+O primeiro deploy demora mais (instala o Docker e compila tudo). Abra `http://IP_DA_VPS/` no navegador.
+
+> VPS com 1 GB de RAM ou menos pode ficar sem memória ao compilar a API. Se o deploy falhar
+> por isso, crie um swap de 2 GB na VPS.
+
+## Deploy manual (sem GitHub Actions)
+
+Na VPS:
 
 ```bash
 curl -fsSL https://get.docker.com | sh
-```
-
-Libere as portas 80 e 443 no firewall da VPS (e no painel do provedor, se ele tiver firewall próprio).
-Com `ufw`:
-
-```bash
-ufw allow OpenSSH && ufw allow 80 && ufw allow 443 && ufw enable
-```
-
-## 2. Domínio (opcional, mas recomendado)
-
-No painel do seu domínio, crie um registro **A** apontando para o IP da VPS
-(ex.: `app.minhaloja.com.br` → `203.0.113.10`). Sem domínio, o sistema abre pelo IP, só em HTTP.
-
-## 3. Baixar o projeto e configurar
-
-```bash
 git clone https://github.com/gudereck/appderifeiro.git /opt/appderifeiro
 cd /opt/appderifeiro
 cp .env.example .env
-nano .env
-```
-
-No `.env` de produção:
-
-- `POSTGRES_PASSWORD`: uma senha forte (gere com `openssl rand -base64 24`).
-- `DOMINIO`: o domínio do passo 2 (ex.: `app.minhaloja.com.br`), ou vazio para usar pelo IP.
-- `POSTGRES_PORT` e `ConnectionStrings__Cobranca` não são usados em produção (a API recebe a conexão
-  pelo `docker-compose.prod.yml`).
-
-> O repositório é privado? O `git clone` vai pedir login: use seu usuário do GitHub e um
-> [token de acesso](https://github.com/settings/tokens) como senha, ou cadastre uma deploy key (SSH) no repositório.
-
-## 4. Subir
-
-```bash
+nano .env    # troque POSTGRES_PASSWORD; DOMINIO vazio = acesso pelo IP
 docker compose -f docker-compose.prod.yml up -d --build
 ```
 
-Conferir:
+## Colocar um domínio depois
+
+1. No painel do domínio, crie um registro **A** apontando para o IP da VPS.
+2. Na VPS, edite `~/appderifeiro/.env` e preencha `DOMINIO=app.seudominio.com.br`.
+3. Rode o workflow de novo. O Caddy emite o certificado HTTPS sozinho.
+
+## Comandos úteis (na VPS, deploy automático)
 
 ```bash
-docker compose -f docker-compose.prod.yml ps
-curl http://localhost/api/saude        # {"status":"ok"}
-```
+cd ~/appderifeiro/codigo
+DC="docker compose -p appderifeiro --env-file ../.env -f docker-compose.prod.yml"
 
-## Atualizar depois de novas mudanças
-
-```bash
-cd /opt/appderifeiro
-git pull
-docker compose -f docker-compose.prod.yml up -d --build
-```
-
-## Comandos úteis
-
-```bash
-# Logs (Ctrl+C para sair)
-docker compose -f docker-compose.prod.yml logs -f api
+$DC ps                 # estado dos containers
+$DC logs -f api        # logs da API (Ctrl+C para sair)
 
 # Backup do banco
-docker compose -f docker-compose.prod.yml exec -T postgres \
-  sh -c 'pg_dump -U "$POSTGRES_USER" "$POSTGRES_DB"' > backup-$(date +%F).sql
-
-# Parar tudo (os dados ficam guardados nos volumes)
-docker compose -f docker-compose.prod.yml down
+$DC exec -T postgres sh -c 'pg_dump -U "$POSTGRES_USER" "$POSTGRES_DB"' > ~/backup-$(date +%F).sql
 ```
 
 ## Atenção antes de abrir para clientes
@@ -90,3 +100,4 @@ docker compose -f docker-compose.prod.yml down
 - O front-end ainda usa dados de exemplo (`src/Cobranca.Web/src/data/mockData.ts`) e não chama a API.
 - Ainda não existe login de verdade: a loja vem do header `X-Loja-Id`. Qualquer pessoa com o endereço
   consegue chamar a API. Até o login existir, trate o deploy como ambiente de demonstração.
+- Sem domínio não há HTTPS: o tráfego vai sem criptografia.

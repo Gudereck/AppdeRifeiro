@@ -33,7 +33,8 @@ dotnet test
 
 ## Deploy (VPS)
 
-Passo a passo em [docs/deploy-vps.md](docs/deploy-vps.md). Resumo: `docker compose -f docker-compose.prod.yml up -d --build`.
+Automático pelo GitHub Actions a cada push na `main`, depois de cadastrar os secrets da VPS.
+Passo a passo em [docs/deploy-vps.md](docs/deploy-vps.md).
 
 ## Provisório
 
