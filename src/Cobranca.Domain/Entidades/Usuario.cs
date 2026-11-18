@@ -2,36 +2,50 @@ using Cobranca.Domain.Comum;
 
 namespace Cobranca.Domain.Entidades;
 
-/// <summary>Seção 2: dono ou vendedor.</summary>
+/// <summary>Seção 2: dono ou vendedor de uma loja.</summary>
 public class Usuario : EntidadeDaLoja
 {
     public string Nome { get; private set; } = "";
+    /// <summary>Único no sistema todo: o login é só e-mail e senha, sem escolher loja.</summary>
     public string Email { get; private set; } = "";
-
     /// <summary>RN-06: só o hash, nunca a senha.</summary>
     public string SenhaHash { get; private set; } = "";
-
     public PerfilUsuario Perfil { get; private set; }
-
     /// <summary>RN-07: desativado não loga, mas o histórico fica.</summary>
     public bool Ativo { get; private set; } = true;
 
     // RN-35: ponto de partida e expediente para a rota.
-    public double? PartidaLatitude { get; private set; }
-    public double? PartidaLongitude { get; private set; }
     public TimeOnly InicioExpediente { get; private set; } = new(8, 0);
     public TimeOnly FimExpediente { get; private set; } = new(18, 0);
+    public double? PartidaLatitude { get; private set; }
+    public double? PartidaLongitude { get; private set; }
+    public string? PartidaEndereco { get; private set; }
 
     private Usuario() { }
 
     public Usuario(Guid lojaId, string nome, string email, string senhaHash, PerfilUsuario perfil)
     {
         LojaId = lojaId;
-        Nome = nome;
+        Nome = nome.Trim();
         Email = email.Trim().ToLowerInvariant();
         SenhaHash = senhaHash;
         Perfil = perfil;
     }
 
+    public void DefinirExpediente(TimeOnly inicio, TimeOnly fim)
+    {
+        Exigir(fim > inicio, "RN-35", "O fim do expediente deve ser depois do início.");
+        InicioExpediente = inicio;
+        FimExpediente = fim;
+    }
+
+    public void DefinirPartida(double latitude, double longitude, string? descricao)
+    {
+        PartidaLatitude = latitude;
+        PartidaLongitude = longitude;
+        PartidaEndereco = descricao;
+    }
+
     public void Desativar() => Ativo = false;
+    public void Reativar() => Ativo = true;
 }

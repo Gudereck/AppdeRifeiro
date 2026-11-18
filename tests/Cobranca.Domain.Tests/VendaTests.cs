@@ -1,57 +1,49 @@
 using Cobranca.Domain;
 using Cobranca.Domain.Comum;
 using Cobranca.Domain.Entidades;
+using Cobranca.Domain.Servicos;
 
 namespace Cobranca.Domain.Tests;
 
 public class VendaTests
 {
-    private static readonly DateOnly Hoje = new(2026, 11, 16);
-    private readonly Loja _loja = new("Loja Teste");
-    private readonly Guid _vendedorId = Guid.NewGuid();
-    private readonly Cliente _cliente;
-    private readonly Produto _panela;
-    private readonly Produto _toalha;
-
-    public VendaTests()
-    {
-        _loja.AlterarStatusAssinatura(StatusAssinatura.Ativa);
-        _cliente = new Cliente(Guid.NewGuid(), _loja.Id, _vendedorId, "Maria", "11999990000", "Rua A, 10");
-        _panela = new Produto(_loja.Id, "Panela", 80m, 5, _vendedorId);
-        _toalha = new Produto(_loja.Id, "Toalha", 20m, 5, _vendedorId);
-    }
-
-    private Venda CriarVenda(decimal entrada = 0m, int parcelas = 3, params ItemNovo[] itens) =>
-        Venda.Criar(Guid.NewGuid(), _loja, _cliente, _vendedorId, DateTime.UtcNow,
-            itens.Length > 0 ? itens : [new ItemNovo(_panela, 1), new ItemNovo(_toalha, 1)],
-            entrada, FrequenciaParcelas.Mensal, parcelas, Hoje);
+    private readonly Cenario _c = new();
 
     [Fact]
     public void RN18_RN19_total_e_valor_parcelado()
     {
-        var venda = CriarVenda(entrada: 10m, parcelas: 3, new ItemNovo(_panela, 2), new ItemNovo(_toalha, 1));
+        var venda = _c.Vender(entrada: 10m, itens: [new ItemNovo(_c.Panela, 2), new ItemNovo(_c.Toalha, 1)]);
 
         Assert.Equal(180m, venda.Total);
         Assert.Equal(170m, venda.ValorParcelado);
-        Assert.Equal(170m, venda.Parcelas.Sum(p => p.Valor));
         Assert.Equal([56.66m, 56.66m, 56.68m], venda.Parcelas.Select(p => p.Valor));
     }
 
     [Fact]
     public void RN17_preco_fica_congelado_no_item()
     {
-        var venda = CriarVenda();
-        _panela.AlterarPreco(120m);
+        var venda = _c.Vender();
+        _c.Panela.AlterarPreco(120m);
 
-        Assert.Equal(80m, venda.Itens.First(i => i.ProdutoId == _panela.Id).PrecoUnitario);
+        Assert.Equal(80m, venda.Itens.First(i => i.ProdutoId == _c.Panela.Id).PrecoUnitario);
         Assert.Equal(100m, venda.Total);
+    }
+
+    [Fact]
+    public void Mesmo_produto_duas_vezes_vira_um_item_so()
+    {
+        var venda = _c.Vender(itens: [new ItemNovo(_c.Panela, 1), new ItemNovo(_c.Panela, 2)]);
+
+        var item = Assert.Single(venda.Itens);
+        Assert.Equal(3, item.Quantidade);
     }
 
     [Fact]
     public void RN17_venda_sem_itens_e_recusada()
     {
         var ex = Assert.Throws<RegraDeNegocioException>(() =>
-            Venda.Criar(Guid.NewGuid(), _loja, _cliente, _vendedorId, DateTime.UtcNow, [], 0m, FrequenciaParcelas.Mensal, 1, Hoje));
+            Venda.Criar(Guid.NewGuid(), SituacaoAssinatura.Ativa, _c.Cliente, _c.Vendedor.Id, DateTime.UtcNow, [], 0m,
+                FrequenciaParcelas.Mensal, 1, Cenario.Hoje));
         Assert.Equal("RN-17", ex.Regra);
     }
 
@@ -61,26 +53,45 @@ public class VendaTests
     [InlineData(150)]
     public void RN19_entrada_invalida_e_recusada(decimal entrada)
     {
-        var ex = Assert.Throws<RegraDeNegocioException>(() => CriarVenda(entrada));
+        var ex = Assert.Throws<RegraDeNegocioException>(() => _c.Vender(entrada));
         Assert.Equal("RN-19", ex.Regra);
     }
 
-    [Fact]
-    public void RN11_RN12_venda_baixa_estoque_e_pode_ficar_negativo()
+    [Theory]
+    [InlineData(SituacaoAssinatura.Atrasada)]
+    [InlineData(SituacaoAssinatura.Cancelada)]
+    public void RN04_assinatura_sem_permissao_nao_cria_venda(SituacaoAssinatura situacao)
     {
-        CriarVenda(itens: new ItemNovo(_panela, 7));
-
-        Assert.Equal(-2, _panela.Estoque);
-        Assert.True(_panela.PrecisaReposicao);
+        var ex = Assert.Throws<RegraDeNegocioException>(() => _c.Vender(situacao: situacao));
+        Assert.Equal("RN-04", ex.Regra);
     }
 
-    [Theory]
-    [InlineData(StatusAssinatura.Atrasada)]
-    [InlineData(StatusAssinatura.Cancelada)]
-    public void RN04_assinatura_sem_permissao_nao_cria_venda(StatusAssinatura status)
+    [Fact]
+    public void RN13_produto_fora_do_catalogo_nao_e_vendido()
     {
-        _loja.AlterarStatusAssinatura(status);
-        var ex = Assert.Throws<RegraDeNegocioException>(() => CriarVenda());
-        Assert.Equal("RN-04", ex.Regra);
+        _c.Toalha.Desativar();
+        var ex = Assert.Throws<RegraDeNegocioException>(() => _c.Vender());
+        Assert.Equal("RN-13", ex.Regra);
+    }
+
+    [Fact]
+    public void RN02_produto_de_outra_loja_e_recusado()
+    {
+        var deOutraLoja = new Produto(Guid.NewGuid(), "Intruso", 10m, Guid.NewGuid());
+        var ex = Assert.Throws<RegraDeNegocioException>(() => _c.Vender(itens: [new ItemNovo(deOutraLoja, 1)]));
+        Assert.Equal("RN-02", ex.Regra);
+    }
+
+    [Fact]
+    public void RN11_RN12_venda_gera_saida_e_estoque_pode_ficar_negativo()
+    {
+        var movimentos = new List<MovimentoEstoque> { MovimentoEstoque.Entrada(_c.Panela, 5, _c.Vendedor.Id) };
+        var venda = _c.Vender(itens: [new ItemNovo(_c.Panela, 7)]);
+        movimentos.AddRange(venda.GerarSaidasDeEstoque());
+
+        var saida = Assert.Single(movimentos, m => m.Tipo == TipoMovimentoEstoque.Venda);
+        Assert.Equal(venda.Itens[0].Id, saida.ItemVendaId);
+        Assert.Equal(-2, Estoque.Saldo(movimentos, _c.Panela.Id));
+        Assert.True(Estoque.PrecisaReposicao(movimentos, _c.Panela.Id));
     }
 }

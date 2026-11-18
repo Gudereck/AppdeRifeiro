@@ -4,6 +4,8 @@ Backend (.NET 10, EF Core, PostgreSQL) do sistema para lojas que vendem de porta
 As regras de negócio (RN-xx) estão no doc "Regras de negócio: Sistema de Vendas e Cobrança";
 o código e os testes citam esses códigos.
 
+A modelagem do banco (normalizada até a 3ª forma normal, com diagrama) está em [docs/modelagem-banco.md](docs/modelagem-banco.md).
+
 ## Estrutura
 
 | Pasta | O que tem |

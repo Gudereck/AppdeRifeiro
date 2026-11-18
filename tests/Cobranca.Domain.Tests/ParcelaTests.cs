@@ -6,58 +6,56 @@ namespace Cobranca.Domain.Tests;
 
 public class ParcelaTests
 {
-    private static readonly DateOnly Vencimento = new(2026, 11, 16);
-    private readonly Guid _vendedorId = Guid.NewGuid();
+    private readonly Cenario _c = new();
     private readonly Venda _venda;
 
     public ParcelaTests()
     {
-        var loja = new Loja("Loja Teste");
-        var cliente = new Cliente(Guid.NewGuid(), loja.Id, _vendedorId, "João", "11988887777", "Rua B, 20");
-        var produto = new Produto(loja.Id, "Jogo de lençol", 100m, 10, _vendedorId);
-        _venda = Venda.Criar(Guid.NewGuid(), loja, cliente, _vendedorId, DateTime.UtcNow,
-            [new ItemNovo(produto, 1)], 0m, FrequenciaParcelas.Mensal, 2, Vencimento);
+        // R$ 100 em 2x de R$ 50, primeira vencendo em Cenario.Hoje
+        _venda = _c.Vender(parcelas: 2, itens: [new ItemNovo(_c.Panela, 1), new ItemNovo(_c.Toalha, 1)]);
     }
 
     private Pagamento Pagar(Parcela p, decimal valor) =>
-        p.RegistrarPagamento(Guid.NewGuid(), valor, DateTime.UtcNow, _vendedorId);
+        p.RegistrarPagamento(Guid.NewGuid(), valor, DateTime.UtcNow, _c.Vendedor.Id);
 
     [Fact]
-    public void RN27_status_aberta_parcial_paga()
+    public void RN26_RN27_valor_pago_vem_da_soma_dos_pagamentos()
     {
         var parcela = _venda.Parcelas[0];
         Assert.Equal(StatusParcela.Aberta, parcela.Status);
 
         Pagar(parcela, 20m);
+        Assert.Equal(20m, parcela.ValorPago);
         Assert.Equal(StatusParcela.Parcial, parcela.Status);
-        Assert.Equal(30m, parcela.Saldo);
 
         Pagar(parcela, 30m);
-        Assert.Equal(StatusParcela.Paga, parcela.Status);
+        Assert.Equal(50m, parcela.ValorPago);
         Assert.Equal(0m, parcela.Saldo);
+        Assert.Equal(StatusParcela.Paga, parcela.Status);
     }
 
     [Fact]
     public void RN24_venda_fica_quitada_quando_todas_estao_pagas()
     {
         Pagar(_venda.Parcelas[0], 50m);
-        Assert.Equal(StatusVenda.Ativa, _venda.Status);
+        Assert.Equal(SituacaoVenda.Ativa, _venda.Situacao);
 
         Pagar(_venda.Parcelas[1], 50m);
-        Assert.Equal(StatusVenda.Quitada, _venda.Status);
+        Assert.Equal(SituacaoVenda.Quitada, _venda.Situacao);
     }
 
     [Fact]
     public void RN28_atrasada_so_depois_do_vencimento_e_com_saldo()
     {
         var parcela = _venda.Parcelas[0];
+        var venc = parcela.Vencimento;
 
-        Assert.False(parcela.EstaAtrasada(Vencimento));
-        Assert.True(parcela.EstaAtrasada(Vencimento.AddDays(1)));
-        Assert.Equal(5, parcela.DiasDeAtraso(Vencimento.AddDays(5)));
+        Assert.False(parcela.EstaAtrasada(venc));
+        Assert.True(parcela.EstaAtrasada(venc.AddDays(1)));
+        Assert.Equal(5, parcela.DiasDeAtraso(venc.AddDays(5)));
 
         Pagar(parcela, 50m);
-        Assert.False(parcela.EstaAtrasada(Vencimento.AddDays(5)));
+        Assert.False(parcela.EstaAtrasada(venc.AddDays(5)));
     }
 
     [Theory]

@@ -9,11 +9,11 @@ public class Pagamento : EntidadeDaLoja
     public decimal Valor { get; private set; }
     public DateTime RecebidoEm { get; private set; }
     public Guid RecebidoPorId { get; private set; }
-    public string? FotoNotinhaUrl { get; private set; }
+    public string? FotoReciboUrl { get; private set; }
 
     private Pagamento() { }
 
-    internal Pagamento(Guid id, Parcela parcela, decimal valor, DateTime recebidoEm, Guid recebidoPorId, string? fotoNotinhaUrl)
+    internal Pagamento(Guid id, Parcela parcela, decimal valor, DateTime recebidoEm, Guid recebidoPorId, string? fotoReciboUrl)
     {
         Id = id;
         LojaId = parcela.LojaId;
@@ -21,6 +21,6 @@ public class Pagamento : EntidadeDaLoja
         Valor = valor;
         RecebidoEm = recebidoEm;
         RecebidoPorId = recebidoPorId;
-        FotoNotinhaUrl = fotoNotinhaUrl;
+        FotoReciboUrl = fotoReciboUrl;
     }
 }
