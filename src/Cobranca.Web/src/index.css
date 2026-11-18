@@ -1,0 +1,101 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --ease-out-emil: cubic-bezier(0.22, 1, 0.36, 1);
+    --ease-drawer-vaul: cubic-bezier(0.32, 0.72, 0, 1);
+  }
+
+  body {
+    font-family: 'Plus Jakarta Sans', Inter, system-ui, -apple-system, sans-serif;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    -webkit-tap-highlight-color: transparent;
+  }
+}
+
+/* Números tabulares obrigatórios para cifras, parcelas e datas (UI/UX Pro Max) */
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Emil Kowalski Design Engineering:
+   1. Nunca usar ease-in em entradas; usar cubic-bezier(0.22, 1, 0.36, 1)
+   2. Nunca escalar de scale(0); usar scale(0.96) + opacity
+   3. Duração curta (< 240ms) apenas em transform e opacity
+*/
+@keyframes emilEnter {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes vaulSheetUp {
+  from {
+    opacity: 0;
+    transform: translateY(24px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes sonnerToastIn {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-emil-enter {
+  animation: emilEnter 180ms var(--ease-out-emil) forwards;
+}
+
+.animate-vaul-sheet {
+  animation: vaulSheetUp 240ms var(--ease-drawer-vaul) forwards;
+}
+
+.animate-sonner-toast {
+  animation: sonnerToastIn 210ms var(--ease-out-emil) forwards;
+}
+
+/* Micro-interação tátil em botões: feedback físico sutil sem atrasar o clique */
+.btn-tactile {
+  transition: transform 140ms var(--ease-out-emil), background-color 140ms var(--ease-out-emil), box-shadow 140ms var(--ease-out-emil), opacity 140ms var(--ease-out-emil);
+}
+.btn-tactile:active:not(:disabled) {
+  transform: scale(0.975);
+}
+
+/* Superfície com sombra em camadas em vez de borda 1px dura */
+.surface-card {
+  background: #ffffff;
+  box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.06), 0 1px 3px 0 rgba(15, 23, 42, 0.04);
+  transition: transform 180ms var(--ease-out-emil), box-shadow 180ms var(--ease-out-emil);
+}
+
+.surface-card-interactive:hover {
+  box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.1), 0 8px 20px -4px rgba(15, 23, 42, 0.07);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-emil-enter,
+  .animate-vaul-sheet,
+  .animate-sonner-toast,
+  .btn-tactile,
+  .surface-card {
+    animation: none !important;
+    transition: none !important;
+  }
+}
