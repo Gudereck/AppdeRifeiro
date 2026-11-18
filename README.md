@@ -15,6 +15,12 @@ o código e os testes citam esses códigos.
 
 ## Rodar
 
+Antes da primeira vez, crie o `.env` (ele guarda as senhas e não vai para o git):
+
+```bash
+cp .env.example .env
+```
+
 ```bash
 docker compose up -d
 dotnet tool restore
