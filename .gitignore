@@ -487,3 +487,4 @@ $RECYCLE.BIN/
 deploy/.env
 deploy/backups/
 src/Cobranca.Web/dist/
+*.tsbuildinfo
