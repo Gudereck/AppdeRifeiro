@@ -1,0 +1,17 @@
+# DOMINIO vem do .env. Com um domínio (ex.: app.minhaloja.com.br) o Caddy
+# emite o certificado HTTPS sozinho. Sem domínio (":80") serve só HTTP pelo IP.
+{$DOMINIO::80} {
+	encode gzip zstd
+
+	# API: /api/saude -> API em /saude
+	handle_path /api/* {
+		reverse_proxy api:8080
+	}
+
+	# Front-end (SPA): rota desconhecida cai no index.html
+	handle {
+		root * /srv
+		try_files {path} /index.html
+		file_server
+	}
+}

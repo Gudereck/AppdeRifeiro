@@ -18,6 +18,13 @@ builder.Services.AddDbContext<CobrancaDbContext>(o => o.UseNpgsql(conexao));
 
 var app = builder.Build();
 
+// Em produção (docker-compose.prod.yml) as migrations são aplicadas ao subir a API.
+if (app.Configuration.GetValue<bool>("APLICAR_MIGRATIONS"))
+{
+    using var escopo = app.Services.CreateScope();
+    escopo.ServiceProvider.GetRequiredService<CobrancaDbContext>().Database.Migrate();
+}
+
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();

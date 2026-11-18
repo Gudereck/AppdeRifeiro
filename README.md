@@ -31,6 +31,10 @@ dotnet run --project src/Cobranca.Api
 dotnet test
 ```
 
+## Deploy (VPS)
+
+Passo a passo em [docs/deploy-vps.md](docs/deploy-vps.md). Resumo: `docker compose -f docker-compose.prod.yml up -d --build`.
+
 ## Provisório
 
 - A loja atual vem do header `X-Loja-Id` até o login existir.
