@@ -25,7 +25,8 @@ internal class LojaConfig : IEntityTypeConfiguration<Loja>
     {
         e.Property(x => x.NomeFantasia).HasMaxLength(200).IsRequired();
         e.Property(x => x.Documento).HasMaxLength(14).IsRequired();
-        e.HasIndex(x => x.Documento).IsUnique();
+        // Lojas migradas do modelo antigo ainda não têm documento ('') e não podem colidir entre si.
+        e.HasIndex(x => x.Documento).IsUnique().HasFilter("\"Documento\" <> ''");
         e.Property(x => x.Telefone).HasMaxLength(30);
         e.Property(x => x.Cidade).HasMaxLength(100).IsRequired();
         e.Property(x => x.UF).HasMaxLength(2).IsFixedLength().IsRequired();
