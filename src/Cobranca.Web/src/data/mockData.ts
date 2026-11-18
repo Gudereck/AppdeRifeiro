@@ -10,9 +10,74 @@ export const LOJA_INICIAL: Loja = {
   percentualMulta: 2.0,
   percentualJurosMensal: 1.0,
   minutosPorVisita: 12,
+  cidade: 'São Paulo — SP',
+  clienteDesde: '2026-03-02',
+  valorMensalidade: 149.9,
+  vencimentoMensalidade: '2026-12-05',
+  ultimoPagamentoMensalidade: '2026-11-04',
 };
 
+const lojaExemplo = (
+  n: number,
+  nome: string,
+  cidade: string,
+  status: Loja['statusAssinatura'],
+  valor: number,
+  vencimento: string,
+  ultimoPagamento?: string,
+): Loja => ({
+  id: `a1b2c3d4-0001-4000-8000-00000000000${n}`,
+  nome,
+  statusAssinatura: status,
+  multaEJurosAtivos: false,
+  percentualMulta: 2,
+  percentualJurosMensal: 1,
+  minutosPorVisita: 10,
+  cidade,
+  clienteDesde: '2026-05-10',
+  valorMensalidade: valor,
+  vencimentoMensalidade: vencimento,
+  ultimoPagamentoMensalidade: ultimoPagamento,
+});
+
+/** Todas as lojas que assinam o sistema (o Admin vê todas). */
+export const LOJAS_INICIAIS: Loja[] = [
+  LOJA_INICIAL,
+  lojaExemplo(2, 'Lar Doce Lar Utilidades', 'Guarulhos — SP', 'Atrasada', 99.9, '2026-11-05', '2026-10-06'),
+  lojaExemplo(3, 'Bazar da Neide', 'Osasco — SP', 'EmTeste', 0, '2026-11-30'),
+  lojaExemplo(4, 'Enxovais Bom Preço', 'Santo André — SP', 'Ativa', 99.9, '2026-11-20', '2026-10-19'),
+  lojaExemplo(5, 'Casa Bela Porta a Porta', 'Mogi das Cruzes — SP', 'Cancelada', 149.9, '2026-09-10', '2026-08-09'),
+];
+
+/**
+ * Só para a demonstração: todas as contas usam esta senha.
+ * No sistema de verdade a senha fica com hash no servidor (RN-06).
+ */
+export const SENHA_DEMO = '123456';
+
 export const USUARIOS_INICIAIS: Usuario[] = [
+  {
+    id: 'u-admin',
+    lojaId: '',
+    nome: 'Administrador do sistema',
+    email: 'admin@rotacred.com.br',
+    perfil: 'Admin',
+    ativo: true,
+    inicioExpediente: '08:00',
+    fimExpediente: '18:00',
+  },
+  ...LOJAS_INICIAIS.slice(1).map(
+    (l, i): Usuario => ({
+      id: `u-dono-0${i + 2}`,
+      lojaId: l.id,
+      nome: `Dono(a) — ${l.nome}`,
+      email: `dono${i + 2}@exemplo.com.br`,
+      perfil: 'Dono',
+      ativo: true,
+      inicioExpediente: '08:00',
+      fimExpediente: '18:00',
+    }),
+  ),
   {
     id: 'u-dono-01',
     lojaId: LOJA_INICIAL.id,

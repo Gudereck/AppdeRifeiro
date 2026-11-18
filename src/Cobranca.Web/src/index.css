@@ -78,6 +78,33 @@
   transform: scale(0.975);
 }
 
+/* Listas que rolam de lado (abas, filtros) sem mostrar a barra de rolagem */
+.sem-barra {
+  scrollbar-width: none;
+}
+.sem-barra::-webkit-scrollbar {
+  display: none;
+}
+
+/* Marcadores numerados do mapa da rota */
+.marcador-rota {
+  display: flex;
+  height: 30px;
+  width: 30px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  border: 2px solid #fff;
+  font: 700 13px/1 'Plus Jakarta Sans', system-ui, sans-serif;
+  color: #fff;
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.35);
+}
+.marcador-partida { background: #0f172a; font-size: 11px; }
+.marcador-atrasado { background: #dc2626; }
+.marcador-hoje { background: #d97706; }
+.marcador-feito { background: #94a3b8; }
+.leaflet-container { font-family: inherit; z-index: 0; }
+
 /* Superfície com sombra em camadas em vez de borda 1px dura */
 .surface-card {
   background: #ffffff;

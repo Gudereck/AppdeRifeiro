@@ -1,7 +1,8 @@
 // Espelho fiel de src/Cobranca.Domain
 
 export type StatusAssinatura = 'EmTeste' | 'Ativa' | 'Atrasada' | 'Cancelada';
-export type PerfilUsuario = 'Dono' | 'Vendedor';
+/** Admin = você, dono do sistema: vê todas as lojas e as mensalidades. Não pertence a nenhuma loja. */
+export type PerfilUsuario = 'Admin' | 'Dono' | 'Vendedor';
 export type FrequenciaParcelas = 'Semanal' | 'Quinzenal' | 'Mensal';
 export type StatusVenda = 'Ativa' | 'Quitada' | 'Devolvida';
 export type StatusParcela = 'Aberta' | 'Parcial' | 'Paga';
@@ -16,11 +17,17 @@ export interface Loja {
   percentualJurosMensal: number;
   // RN-36: tempo padrão de cada visita na rota
   minutosPorVisita: number;
+  // Mensalidade que a loja paga pelo sistema (vista pelo Admin)
+  cidade: string;
+  clienteDesde: string;             // YYYY-MM-DD
+  valorMensalidade: number;
+  vencimentoMensalidade: string;    // YYYY-MM-DD, próxima mensalidade a pagar
+  ultimoPagamentoMensalidade?: string; // YYYY-MM-DD
 }
 
 export interface Usuario {
   id: string;
-  lojaId: string;
+  lojaId: string; // vazio para o Admin
   nome: string;
   email: string;
   perfil: PerfilUsuario;

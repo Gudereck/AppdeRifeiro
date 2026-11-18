@@ -1,41 +1,39 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
-  TrendingUp,
   AlertTriangle,
-  Package,
-  Users,
-  Settings,
-  CheckCircle2,
-  Clock,
-  Plus,
-  Search,
-  ShieldAlert,
-  ArrowUpRight,
-  Wrench,
   Ban,
-  Receipt,
+  CalendarDays,
+  CheckCircle2,
+  Camera,
+  ChevronRight,
+  Clock,
+  ImageOff,
+  LogOut,
   MapPin,
+  Package,
+  Plus,
+  Receipt,
+  Search,
+  Settings,
+  ShieldAlert,
+  Users,
+  Wallet,
+  Wrench,
 } from 'lucide-react';
+import { Cliente, Loja, Parcela, Produto, StatusAssinatura, Usuario, Venda } from '../types/domain';
 import {
-  Cliente,
-  Loja,
-  Parcela,
-  Produto,
-  StatusAssinatura,
-  Usuario,
-  Venda,
-} from '../types/domain';
-import {
-  calcularStatusVenda,
   calcularTotalVenda,
   diasDeAtrasoParcela,
   formatarDataCurta,
   formatarMoeda,
   lojaPodeCriarVendas,
   obterSaldoParcela,
-  obterStatusParcela,
   parcelaEstaAtrasada,
 } from '../services/calculadoraParcelas';
+import { dataPorExtenso, diasEntre, plural, quandoRelativo } from '../services/datas';
+import { reduzirFoto } from '../services/imagem';
+
+// Os códigos RN-xx ficam só nos comentários: a tela fala a língua do dono da loja.
 
 interface OwnerDashboardProps {
   loja: Loja;
@@ -45,16 +43,85 @@ interface OwnerDashboardProps {
   vendas: Venda[];
   hoje: string;
   onAbrirPagamento: (parcela: Parcela, venda: Venda, cliente: Cliente) => void;
-  onAdicionarProduto: (nome: string, categoria: string, preco: number, estoque: number) => void;
+  onAdicionarProduto: (nome: string, categoria: string, preco: number, estoque: number, fotoUrl?: string) => void;
   onAjustarEstoque: (produtoId: string, delta: number) => void;
   onRegistrarAvaria: (produtoId: string) => void;
   onAlternarAtivoProduto: (produtoId: string) => void;
   onAlterarPrecoProduto: (produtoId: string, novoPreco: number) => void;
   onAlternarAtivoUsuario: (usuarioId: string) => void;
   onAtualizarLoja: (parcial: Partial<Loja>) => void;
+  onAlterarFotoProduto: (produtoId: string, fotoUrl: string | undefined) => void;
+  usuarioNome: string;
+  onSair: () => void;
 }
 
-type AbaDono = 'cobrancas' | 'catalogo' | 'equipe' | 'regras';
+type Aba = 'cobrancas' | 'produtos' | 'vendedores' | 'configuracoes';
+type Filtro = 'receber' | 'atrasadas' | 'hoje' | 'pagas' | 'todas';
+
+interface LinhaCobranca {
+  parcela: Parcela;
+  venda: Venda;
+  cliente: Cliente;
+  vendedor?: Usuario;
+  saldo: number;
+  atrasada: boolean;
+  diasAtraso: number;
+  diasParaVencer: number;
+}
+
+const NOMES_PLANO: Record<StatusAssinatura, { titulo: string; explicacao: string }> = {
+  EmTeste: { titulo: 'Em teste', explicacao: 'Tudo liberado durante o período de teste.' },
+  Ativa: { titulo: 'Em dia', explicacao: 'Tudo liberado.' },
+  Atrasada: {
+    titulo: 'Mensalidade atrasada',
+    explicacao: 'A equipe continua cobrando, mas não consegue registrar vendas novas.',
+  },
+  Cancelada: { titulo: 'Cancelado', explicacao: 'Ninguém da loja consegue entrar no sistema.' },
+};
+
+
+/** Situação da parcela em uma frase curta, com a cor certa. */
+function SituacaoParcela({ l }: { l: LinhaCobranca }) {
+  if (l.saldo <= 0) {
+    return (
+      <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-sm font-semibold text-emerald-800">
+        <CheckCircle2 className="h-4 w-4" /> Paga
+      </span>
+    );
+  }
+  const parcial = l.parcela.valorPago > 0;
+  let principal: React.ReactNode;
+  if (l.atrasada) {
+    principal = (
+      <span className="inline-flex items-center gap-1.5 rounded-full bg-red-50 px-2.5 py-1 text-sm font-semibold text-red-700">
+        <span className="h-2 w-2 rounded-full bg-red-500" />
+        Atrasada há {plural(l.diasAtraso, 'dia', 'dias')}
+      </span>
+    );
+  } else if (l.diasParaVencer === 0) {
+    principal = (
+      <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-1 text-sm font-semibold text-amber-800">
+        <span className="h-2 w-2 rounded-full bg-amber-500" />
+        Vence hoje
+      </span>
+    );
+  } else {
+    principal = (
+      <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-1 text-sm font-medium text-slate-700">
+        <span className="h-2 w-2 rounded-full bg-slate-400" />
+        Vence em {plural(l.diasParaVencer, 'dia', 'dias')}
+      </span>
+    );
+  }
+  return (
+    <span className="flex flex-col items-start gap-1">
+      {principal}
+      {parcial && (
+        <span className="text-xs text-slate-600">Já pagou {formatarMoeda(l.parcela.valorPago)}</span>
+      )}
+    </span>
+  );
+}
 
 export const OwnerDashboard: React.FC<OwnerDashboardProps> = ({
   loja,
@@ -71,819 +138,894 @@ export const OwnerDashboard: React.FC<OwnerDashboardProps> = ({
   onAlterarPrecoProduto,
   onAlternarAtivoUsuario,
   onAtualizarLoja,
+  onAlterarFotoProduto,
+  usuarioNome,
+  onSair,
 }) => {
-  const [abaAtiva, setAbaAtiva] = useState<AbaDono>('cobrancas');
-  const [filtroParcelas, setFiltroParcelas] = useState<'todas' | 'atrasadas' | 'hoje' | 'parciais' | 'pagas'>('todas');
+  const [aba, setAba] = useState<Aba>('cobrancas');
+  const [filtro, setFiltro] = useState<Filtro>('receber');
   const [busca, setBusca] = useState('');
 
-  // Estado para novo produto
-  const [novoNome, setNovoNome] = useState('');
-  const [novaCategoria, setNovaCategoria] = useState('Cama & Enxoval');
-  const [novoPreco, setNovoPreco] = useState('');
-  const [novoEstoque, setNovoEstoque] = useState('10');
-  const [erroProduto, setErroProduto] = useState<string | null>(null);
-
-  // Edição rápida de preço (RN-17: congela nas vendas antigas)
-  const [editandoPrecoId, setEditandoPrecoId] = useState<string | null>(null);
-  const [precoTemp, setPrecoTemp] = useState<string>('');
-
-  // Métricas Financeiras Consolidadas
-  const todasParcelas = vendas.flatMap((v) =>
-    v.parcelas.map((p) => ({
-      parcela: p,
-      venda: v,
-      cliente: clientes.find((c) => c.id === v.clienteId)!,
-      vendedor: usuarios.find((u) => u.id === v.vendedorId),
-    }))
+  // ---- Dados de cobrança ----
+  const linhas: LinhaCobranca[] = useMemo(
+    () =>
+      vendas.flatMap((venda) => {
+        const cliente = clientes.find((c) => c.id === venda.clienteId)!;
+        const vendedor = usuarios.find((u) => u.id === venda.vendedorId);
+        return venda.parcelas.map((parcela) => ({
+          parcela,
+          venda,
+          cliente,
+          vendedor,
+          saldo: obterSaldoParcela(parcela),
+          atrasada: parcelaEstaAtrasada(parcela, hoje), // RN-28
+          diasAtraso: diasDeAtrasoParcela(parcela, hoje),
+          diasParaVencer: diasEntre(hoje, parcela.vencimento),
+        }));
+      }),
+    [vendas, clientes, usuarios, hoje],
   );
 
-  const totalVendido = vendas.reduce((acc, v) => acc + calcularTotalVenda(v), 0);
-  const totalEntradas = vendas.reduce((acc, v) => acc + v.entrada, 0);
-  const totalRecebidoParcelas = todasParcelas.reduce((acc, item) => acc + item.parcela.valorPago, 0);
-  const totalRecebidoGeral = totalEntradas + totalRecebidoParcelas;
-  const totalAReceber = todasParcelas.reduce((acc, item) => acc + obterSaldoParcela(item.parcela), 0);
+  const aReceber = linhas.filter((l) => l.saldo > 0);
+  const atrasadas = aReceber.filter((l) => l.atrasada);
+  const vencemHoje = aReceber.filter((l) => l.diasParaVencer === 0);
+  const totalVendido = vendas.reduce((s, v) => s + calcularTotalVenda(v), 0);
+  const totalRecebido =
+    vendas.reduce((s, v) => s + v.entrada, 0) + linhas.reduce((s, l) => s + l.parcela.valorPago, 0);
+  const totalAReceber = aReceber.reduce((s, l) => s + l.saldo, 0);
+  const totalAtrasado = atrasadas.reduce((s, l) => s + l.saldo, 0);
+  const totalHoje = vencemHoje.reduce((s, l) => s + l.saldo, 0);
+  const produtosParaRepor = produtos.filter((p) => p.ativo && p.estoque <= 0); // RN-12
 
-  const parcelasAtrasadas = todasParcelas.filter((item) => parcelaEstaAtrasada(item.parcela, hoje));
-  const totalEmAtraso = parcelasAtrasadas.reduce((acc, item) => acc + obterSaldoParcela(item.parcela), 0);
+  // Mais urgente primeiro: mais dias de atraso, depois hoje, depois os próximos vencimentos.
+  const urgencia = (l: LinhaCobranca) => (l.saldo <= 0 ? 1e6 : l.atrasada ? -l.diasAtraso : l.diasParaVencer);
+  const linhasVisiveis = linhas
+    .filter((l) => {
+      if (filtro === 'receber' && l.saldo <= 0) return false;
+      if (filtro === 'atrasadas' && !l.atrasada) return false;
+      if (filtro === 'hoje' && !(l.saldo > 0 && l.diasParaVencer === 0)) return false;
+      if (filtro === 'pagas' && l.saldo > 0) return false;
+      const termo = busca.trim().toLowerCase();
+      if (!termo) return true;
+      return [l.cliente.nome, l.cliente.endereco, l.cliente.bairro ?? '', l.vendedor?.nome ?? '']
+        .some((t) => t.toLowerCase().includes(termo));
+    })
+    .sort((a, b) => urgencia(a) - urgencia(b));
 
-  const produtosRepor = produtos.filter((p) => p.ativo && p.estoque <= 0); // RN-12
+  const abas: { id: Aba; label: string; icon: typeof Receipt; alerta?: number }[] = [
+    { id: 'cobrancas', label: 'Cobranças', icon: Receipt, alerta: atrasadas.length },
+    { id: 'produtos', label: 'Produtos', icon: Package, alerta: produtosParaRepor.length },
+    { id: 'vendedores', label: 'Vendedores', icon: Users },
+    { id: 'configuracoes', label: 'Configurações', icon: Settings },
+  ];
 
-  const parcelasFiltradas = todasParcelas.filter(({ parcela, cliente }) => {
-    const status = obterStatusParcela(parcela);
-    const atrasada = parcelaEstaAtrasada(parcela, hoje);
-    if (filtroParcelas === 'atrasadas' && !atrasada) return false;
-    if (filtroParcelas === 'hoje' && (parcela.vencimento !== hoje || status === 'Paga')) return false;
-    if (filtroParcelas === 'parciais' && status !== 'Parcial') return false;
-    if (filtroParcelas === 'pagas' && status !== 'Paga') return false;
-    if (busca.trim()) {
-      const termo = busca.toLowerCase();
-      return (
-        cliente?.nome.toLowerCase().includes(termo) ||
-        cliente?.endereco.toLowerCase().includes(termo)
-      );
-    }
-    return true;
-  });
-
-  const salvarNovoProduto = (e: React.FormEvent) => {
-    e.preventDefault();
-    const precoNum = Number(novoPreco.replace(',', '.'));
-    const estoqueNum = parseInt(novoEstoque, 10);
-    if (!novoNome.trim()) {
-      setErroProduto('RN-09: O nome do produto é obrigatório.');
-      return;
-    }
-    if (isNaN(precoNum) || precoNum <= 0) {
-      setErroProduto('RN-09: O preço deve ser maior que zero.');
-      return;
-    }
-    if (Math.round(precoNum * 100) / 100 !== precoNum) {
-      setErroProduto('RN-21: O preço tem no máximo 2 casas decimais.');
-      return;
-    }
-    onAdicionarProduto(novoNome.trim(), novaCategoria, precoNum, isNaN(estoqueNum) ? 0 : estoqueNum);
-    setNovoNome('');
-    setNovoPreco('');
-    setNovoEstoque('10');
-    setErroProduto(null);
-  };
+  const filtros: { id: Filtro; label: string; qtd?: number }[] = [
+    { id: 'receber', label: 'A receber', qtd: aReceber.length },
+    { id: 'atrasadas', label: 'Atrasadas', qtd: atrasadas.length },
+    { id: 'hoje', label: 'Vencem hoje', qtd: vencemHoje.length },
+    { id: 'pagas', label: 'Pagas' },
+    { id: 'todas', label: 'Todas' },
+  ];
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
-      {/* Banner de Status da Assinatura se Atrasada ou Cancelada (RN-04 e RN-05) */}
-      {!lojaPodeCriarVendas(loja) && (
-        <div className="animate-emil-enter rounded-2xl bg-red-950 text-white p-4 shadow-elevated flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-          <div className="flex items-start gap-3">
-            <ShieldAlert className="w-6 h-6 text-red-400 shrink-0 mt-0.5" />
-            <div>
-              <p className="text-sm font-bold">
-                Assinatura da Loja: {loja.statusAssinatura.toUpperCase()} — Novas Vendas Bloqueadas (RN-04)
-              </p>
-              <p className="text-xs text-red-200 mt-0.5">
-                {loja.statusAssinatura === 'Cancelada'
-                  ? 'RN-05: Assinatura cancelada bloqueia também o login de usuários.'
-                  : 'RN-04: Vendedores podem cobrar parcelas existentes, mas o sistema bloqueia novas vendas até regularização.'}
-              </p>
-            </div>
+    <div className="min-h-screen bg-slate-50">
+      {/* Cabeçalho: onde estou e que dia é hoje */}
+      <header className="border-b border-slate-200 bg-white">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-4 sm:px-6">
+          <div className="min-w-0">
+            <p className="text-xs font-semibold uppercase tracking-wide text-emerald-700">Painel do dono</p>
+            <h1 className="truncate text-lg font-bold text-slate-900 sm:text-xl">{loja.nome}</h1>
           </div>
-          <button
-            type="button"
-            onClick={() => onAtualizarLoja({ statusAssinatura: 'Ativa' })}
-            className="btn-tactile shrink-0 rounded-xl bg-white px-4 py-2 text-xs font-bold text-slate-900 hover:bg-red-50"
-          >
-            Reativar Assinatura Agora
-          </button>
-        </div>
-      )}
-
-      {/* KPIs Executivos com números tabulares */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="surface-card rounded-2xl p-5">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-              Total Já Recebido
-            </span>
-            <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
-              <TrendingUp className="w-4 h-4" />
-            </span>
+          <div className="flex items-center gap-4">
+            <p className="hidden items-center gap-2 text-sm text-slate-600 sm:inline-flex">
+              <CalendarDays className="h-4 w-4 text-slate-500" />
+              <span className="first-letter:uppercase">{dataPorExtenso(hoje)}</span>
+            </p>
+            <BotaoSair nome={usuarioNome} onSair={onSair} />
           </div>
-          <p className="mt-2 text-2xl font-extrabold text-slate-900 tabular-nums font-mono">
-            {formatarMoeda(totalRecebidoGeral)}
-          </p>
-          <p className="mt-1 text-xs text-slate-500 tabular-nums">
-            De {formatarMoeda(totalVendido)} em vendas totais (RN-18)
-          </p>
         </div>
 
-        <div className="surface-card rounded-2xl p-5">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-              Carteira a Receber
-            </span>
-            <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
-              <Receipt className="w-4 h-4" />
-            </span>
-          </div>
-          <p className="mt-2 text-2xl font-extrabold text-slate-900 tabular-nums font-mono">
-            {formatarMoeda(totalAReceber)}
-          </p>
-          <p className="mt-1 text-xs text-slate-500 tabular-nums">
-            Distribuído em {todasParcelas.filter((p) => obterSaldoParcela(p.parcela) > 0).length} parcelas abertas/parciais
-          </p>
-        </div>
-
-        <div className="surface-card rounded-2xl p-5">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wider text-red-600/80">
-              Em Atraso (RN-28)
-            </span>
-            <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-red-50 text-red-600">
-              <Clock className="w-4 h-4" />
-            </span>
-          </div>
-          <p className="mt-2 text-2xl font-extrabold text-red-600 tabular-nums font-mono">
-            {formatarMoeda(totalEmAtraso)}
-          </p>
-          <p className="mt-1 text-xs text-slate-500 tabular-nums">
-            {parcelasAtrasadas.length} parcela(s) vencidas antes de {formatarDataCurta(hoje)}
-          </p>
-        </div>
-
-        <div className="surface-card rounded-2xl p-5">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wider text-amber-700/80">
-              Alerta de Estoque (RN-12)
-            </span>
-            <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-amber-50 text-amber-600">
-              <Package className="w-4 h-4" />
-            </span>
-          </div>
-          <p className="mt-2 text-2xl font-extrabold text-slate-900 tabular-nums font-mono">
-            {produtosRepor.length} {produtosRepor.length === 1 ? 'item' : 'itens'}
-          </p>
-          <p className="mt-1 text-xs text-slate-500">
-            {produtosRepor.length > 0
-              ? 'Com estoque ≤ 0 (inclui vendas na rua offline)'
-              : 'Todo o catálogo abastecido'}
-          </p>
-        </div>
-      </div>
-
-      {/* Sub-navegação do Painel do Dono */}
-      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200/80 pb-3">
-        <div className="flex flex-wrap items-center gap-1.5">
-          {[
-            { id: 'cobrancas', label: 'Cobranças & Parcelas', icon: Receipt, badge: parcelasAtrasadas.length },
-            { id: 'catalogo', label: 'Catálogo & Estoque (RN-12)', icon: Package, badge: produtosRepor.length },
-            { id: 'equipe', label: 'Vendedores & Rotas (RN-35)', icon: Users },
-            { id: 'regras', label: 'Assinatura & Regras da Loja', icon: Settings },
-          ].map((tab) => {
-            const Icon = tab.icon;
-            const ativo = abaAtiva === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setAbaAtiva(tab.id as AbaDono)}
-                className={`btn-tactile inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold transition-all ${
-                  ativo
-                    ? 'bg-slate-900 text-white shadow-sm'
-                    : 'bg-white text-slate-600 hover:bg-slate-100 ring-1 ring-slate-200/70'
-                }`}
-              >
-                <Icon className="w-4 h-4" />
-                {tab.label}
-                {typeof tab.badge === 'number' && tab.badge > 0 && (
-                  <span
-                    className={`rounded-full px-1.5 py-0.5 text-[10px] font-extrabold tabular-nums ${
-                      ativo ? 'bg-emerald-500 text-slate-950' : 'bg-red-100 text-red-700'
-                    }`}
-                  >
-                    {tab.badge}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </div>
-
-        <div className="text-xs text-slate-500 tabular-nums">
-          Loja ID (Filtro Global RN-02):{' '}
-          <code className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] text-slate-700">
-            {loja.id.slice(0, 8)}...
-          </code>
-        </div>
-      </div>
-
-      {/* ABA 1: COBRANÇAS & PARCELAS */}
-      {abaAtiva === 'cobrancas' && (
-        <div className="animate-emil-enter space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-1.5">
-              {[
-                { id: 'todas', label: 'Todas as Parcelas' },
-                { id: 'atrasadas', label: `Atrasadas (${parcelasAtrasadas.length})` },
-                { id: 'hoje', label: 'Vencem Hoje' },
-                { id: 'parciais', label: 'Pagas Parcialmente (RN-27)' },
-                { id: 'pagas', label: 'Quitadas' },
-              ].map((f) => (
+        <nav className="mx-auto max-w-6xl px-2 sm:px-4" aria-label="Seções do painel">
+          <div className="sem-barra flex gap-1 overflow-x-auto">
+            {abas.map((a) => {
+              const Icon = a.icon;
+              const ativa = aba === a.id;
+              return (
                 <button
-                  key={f.id}
+                  key={a.id}
                   type="button"
-                  onClick={() => setFiltroParcelas(f.id as typeof filtroParcelas)}
-                  className={`btn-tactile rounded-lg px-3 py-1.5 text-xs font-semibold ${
-                    filtroParcelas === f.id
-                      ? 'bg-emerald-600 text-white'
-                      : 'bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50'
+                  onClick={() => setAba(a.id)}
+                  aria-current={ativa ? 'page' : undefined}
+                  className={`relative inline-flex shrink-0 items-center gap-2 px-3 py-3 text-sm font-semibold transition-colors sm:px-4 ${
+                    ativa ? 'text-emerald-700' : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
-                  {f.label}
+                  <Icon className="h-4 w-4" />
+                  {a.label}
+                  {!!a.alerta && (
+                    <span className="rounded-full bg-red-100 px-1.5 text-xs font-bold text-red-700 tabular-nums">
+                      {a.alerta}
+                    </span>
+                  )}
+                  {ativa && <span className="absolute inset-x-2 -bottom-px h-0.5 rounded-full bg-emerald-600" />}
                 </button>
-              ))}
-            </div>
+              );
+            })}
+          </div>
+        </nav>
+      </header>
 
-            <div className="relative w-full sm:w-72">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                value={busca}
-                onChange={(e) => setBusca(e.target.value)}
-                placeholder="Buscar cliente ou endereço..."
-                className="w-full rounded-xl bg-white pl-9 pr-3.5 py-2 text-xs text-slate-800 ring-1 ring-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-600"
+      <main className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6">
+        {/* Aviso de plano bloqueado (RN-04 / RN-05) */}
+        {!lojaPodeCriarVendas(loja) && (
+          <div className="flex flex-col gap-3 rounded-xl border border-red-200 bg-red-50 p-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-start gap-3">
+              <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-red-600" />
+              <div>
+                <p className="font-semibold text-red-900">
+                  Plano da loja: {NOMES_PLANO[loja.statusAssinatura].titulo.toLowerCase()}
+                </p>
+                <p className="text-sm text-red-800">{NOMES_PLANO[loja.statusAssinatura].explicacao}</p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setAba('configuracoes')}
+              className="btn-tactile shrink-0 rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700"
+            >
+              Ver plano
+            </button>
+          </div>
+        )}
+
+        {/* ===================== COBRANÇAS ===================== */}
+        {aba === 'cobrancas' && (
+          <section className="animate-emil-enter space-y-6">
+            {/* Resumo em linguagem simples */}
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+              <Resumo
+                titulo="Atrasado"
+                valor={formatarMoeda(totalAtrasado)}
+                detalhe={atrasadas.length ? plural(atrasadas.length, 'parcela vencida', 'parcelas vencidas') : 'Nenhum atraso'}
+                tom="vermelho"
+                icon={Clock}
+                onClick={() => setFiltro('atrasadas')}
+              />
+              <Resumo
+                titulo="Vence hoje"
+                valor={formatarMoeda(totalHoje)}
+                detalhe={vencemHoje.length ? plural(vencemHoje.length, 'parcela', 'parcelas') : 'Nada vence hoje'}
+                tom="ambar"
+                icon={CalendarDays}
+                onClick={() => setFiltro('hoje')}
+              />
+              <Resumo
+                titulo="Falta receber"
+                valor={formatarMoeda(totalAReceber)}
+                detalhe={`Em ${plural(aReceber.length, 'parcela', 'parcelas')}`}
+                tom="neutro"
+                icon={Wallet}
+                onClick={() => setFiltro('receber')}
+              />
+              <Resumo
+                titulo="Já recebido"
+                valor={formatarMoeda(totalRecebido)}
+                detalhe={`De ${formatarMoeda(totalVendido)} vendidos`}
+                tom="verde"
+                icon={CheckCircle2}
+                onClick={() => setFiltro('pagas')}
               />
             </div>
-          </div>
 
-          <div className="surface-card rounded-2xl overflow-hidden">
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="border-b border-slate-100 bg-slate-50/70 text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                    <th className="py-3.5 px-4">Cliente & Endereço</th>
-                    <th className="py-3.5 px-4">Vendedor (RN-16)</th>
-                    <th className="py-3.5 px-4">Parcela & Frequência</th>
-                    <th className="py-3.5 px-4">Vencimento</th>
-                    <th className="py-3.5 px-4 text-right">Valor / Pago</th>
-                    <th className="py-3.5 px-4 text-right">Saldo (RN-26)</th>
-                    <th className="py-3.5 px-4">Status (RN-27/28)</th>
-                    <th className="py-3.5 px-4 text-right">Ação</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 text-xs">
-                  {parcelasFiltradas.map(({ parcela, venda, cliente, vendedor }) => {
-                    const status = obterStatusParcela(parcela);
-                    const saldo = obterSaldoParcela(parcela);
-                    const diasAtraso = diasDeAtrasoParcela(parcela, hoje);
-                    const statusVenda = calcularStatusVenda(venda);
-
-                    return (
-                      <tr key={parcela.id} className="hover:bg-slate-50/80 transition-colors">
-                        <td className="py-3.5 px-4">
-                          <p className="font-bold text-slate-900">{cliente?.nome}</p>
-                          <p className="text-[11px] text-slate-500">{cliente?.endereco}</p>
-                        </td>
-                        <td className="py-3.5 px-4">
-                          <span className="font-medium text-slate-700">{vendedor?.nome}</span>
-                        </td>
-                        <td className="py-3.5 px-4 tabular-nums">
-                          <span className="font-bold text-slate-800">
-                            #{parcela.numero}/{venda.parcelas.length}
-                          </span>{' '}
-                          <span className="text-slate-400">({venda.frequencia})</span>
-                          {statusVenda === 'Quitada' && (
-                            <span className="ml-1.5 inline-flex items-center rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700">
-                              Venda Quitada
-                            </span>
-                          )}
-                        </td>
-                        <td className="py-3.5 px-4 tabular-nums font-mono text-slate-700">
-                          {formatarDataCurta(parcela.vencimento)}
-                          {parcela.vencimento === hoje && saldo > 0 && (
-                            <span className="ml-1.5 rounded bg-blue-50 px-1.5 py-0.5 font-sans text-[10px] font-bold text-blue-700">
-                              Hoje
-                            </span>
-                          )}
-                        </td>
-                        <td className="py-3.5 px-4 text-right tabular-nums font-mono">
-                          <span className="font-semibold text-slate-800">{formatarMoeda(parcela.valor)}</span>
-                          {parcela.valorPago > 0 && (
-                            <span className="block text-[11px] text-emerald-600">
-                              Pago: {formatarMoeda(parcela.valorPago)}
-                            </span>
-                          )}
-                        </td>
-                        <td className="py-3.5 px-4 text-right tabular-nums font-mono font-bold text-slate-900">
-                          {formatarMoeda(saldo)}
-                        </td>
-                        <td className="py-3.5 px-4">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            {status === 'Paga' && (
-                              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700">
-                                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                                Paga
-                              </span>
-                            )}
-                            {status === 'Parcial' && (
-                              <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-0.5 text-[11px] font-bold text-amber-800">
-                                <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
-                                Parcial
-                              </span>
-                            )}
-                            {status === 'Aberta' && (
-                              <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-700">
-                                <span className="h-1.5 w-1.5 rounded-full bg-slate-400" />
-                                Aberta
-                              </span>
-                            )}
-                            {diasAtraso > 0 && (
-                              <span className="inline-flex items-center gap-1 rounded-full bg-red-50 px-2 py-0.5 text-[11px] font-bold text-red-700 tabular-nums">
-                                <span className="h-1.5 w-1.5 rounded-full bg-red-500 animate-pulse" />
-                                +{diasAtraso}d atraso
-                              </span>
-                            )}
-                          </div>
-                        </td>
-                        <td className="py-3.5 px-4 text-right">
-                          {saldo > 0 ? (
-                            <button
-                              type="button"
-                              onClick={() => onAbrirPagamento(parcela, venda, cliente)}
-                              className="btn-tactile inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-700"
-                            >
-                              Receber
-                              <ArrowUpRight className="w-3.5 h-3.5" />
-                            </button>
-                          ) : (
-                            <span className="inline-flex items-center gap-1 text-emerald-600 font-semibold">
-                              <CheckCircle2 className="w-4 h-4" />
-                              Liquidada
-                            </span>
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ABA 2: CATÁLOGO & ESTOQUE (RN-09 a RN-13, RN-48) */}
-      {abaAtiva === 'catalogo' && (
-        <div className="animate-emil-enter grid grid-cols-1 lg:grid-cols-3 gap-6">
-          <div className="lg:col-span-2 space-y-4">
-            {produtosRepor.length > 0 && (
-              <div className="rounded-2xl bg-amber-50 p-4 ring-1 ring-amber-200/80 flex items-start gap-3">
-                <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
-                <div className="text-xs text-amber-900">
-                  <p className="font-bold">
-                    RN-12: {produtosRepor.length} produto(s) precisam de reposição imediata (Estoque ≤ 0)
-                  </p>
-                  <p className="mt-0.5 text-amber-800">
-                    Como os vendedores vendem offline de porta em porta, o estoque nunca trava a venda na rua e pode ficar negativo para alertar o dono a repor o depósito.
-                  </p>
+            <div className="rounded-xl border border-slate-200 bg-white">
+              <div className="flex flex-col gap-3 border-b border-slate-200 p-4 md:flex-row md:items-center md:justify-between">
+                <div>
+                  <h2 className="text-base font-bold text-slate-900">Quem precisa pagar</h2>
+                  <p className="text-sm text-slate-600">Os mais atrasados aparecem primeiro.</p>
+                </div>
+                <div className="relative md:w-72">
+                  <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                  <input
+                    type="search"
+                    value={busca}
+                    onChange={(e) => setBusca(e.target.value)}
+                    placeholder="Buscar cliente, bairro ou vendedor"
+                    className="w-full rounded-lg border border-slate-300 bg-white py-2 pl-9 pr-3 text-sm text-slate-900 placeholder:text-slate-500 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20"
+                  />
                 </div>
               </div>
-            )}
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {produtos.map((prod) => {
-                const precisaRepor = prod.estoque <= 0;
-                return (
-                  <div
-                    key={prod.id}
-                    className={`surface-card rounded-2xl p-5 flex flex-col justify-between ${
-                      !prod.ativo ? 'opacity-60 bg-slate-50' : ''
+              <div className="sem-barra flex gap-2 overflow-x-auto border-b border-slate-200 px-4 py-3">
+                {filtros.map((f) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => setFiltro(f.id)}
+                    className={`btn-tactile shrink-0 rounded-full px-3.5 py-1.5 text-sm font-semibold ${
+                      filtro === f.id
+                        ? 'bg-slate-900 text-white'
+                        : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
                     }`}
                   >
-                    <div>
-                      <div className="flex items-start justify-between gap-2">
-                        <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-slate-600">
-                          {prod.categoria}
+                    {f.label}
+                    {f.qtd !== undefined && <span className="ml-1.5 tabular-nums opacity-70">{f.qtd}</span>}
+                  </button>
+                ))}
+              </div>
+
+              {linhasVisiveis.length === 0 ? (
+                <div className="px-4 py-12 text-center">
+                  <CheckCircle2 className="mx-auto h-8 w-8 text-emerald-500" />
+                  <p className="mt-2 font-semibold text-slate-900">Nada por aqui</p>
+                  <p className="text-sm text-slate-600">Nenhuma parcela neste filtro.</p>
+                </div>
+              ) : (
+                <>
+                  {/* Computador: tabela */}
+                  <table className="hidden w-full text-left md:table">
+                    <thead>
+                      <tr className="border-b border-slate-200 text-xs font-semibold text-slate-600">
+                        <th className="px-4 py-3">Cliente</th>
+                        <th className="px-4 py-3">Parcela</th>
+                        <th className="px-4 py-3">Situação</th>
+                        <th className="px-4 py-3 text-right">Falta pagar</th>
+                        <th className="px-4 py-3" />
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {linhasVisiveis.map((l) => (
+                        <tr key={l.parcela.id} className="align-middle hover:bg-slate-50">
+                          <td className="px-4 py-3.5">
+                            <p className="font-semibold text-slate-900">{l.cliente.nome}</p>
+                            <p className="text-sm text-slate-600">
+                              {l.cliente.bairro ?? l.cliente.endereco} · vendedor {l.vendedor?.nome.split(' ')[0]}
+                            </p>
+                          </td>
+                          <td className="px-4 py-3.5 text-sm text-slate-700">
+                            <p className="font-medium tabular-nums">
+                              {l.parcela.numero} de {l.venda.parcelas.length}
+                            </p>
+                            <p className="text-slate-600 tabular-nums">vence {formatarDataCurta(l.parcela.vencimento)}</p>
+                          </td>
+                          <td className="px-4 py-3.5">
+                            <SituacaoParcela l={l} />
+                          </td>
+                          <td className="px-4 py-3.5 text-right">
+                            <span className="text-base font-bold text-slate-900 tabular-nums">
+                              {formatarMoeda(l.saldo)}
+                            </span>
+                            {l.saldo > 0 && l.saldo !== l.parcela.valor && (
+                              <p className="text-xs text-slate-500 tabular-nums">de {formatarMoeda(l.parcela.valor)}</p>
+                            )}
+                          </td>
+                          <td className="px-4 py-3.5 text-right">
+                            {l.saldo > 0 && (
+                              <button
+                                type="button"
+                                onClick={() => onAbrirPagamento(l.parcela, l.venda, l.cliente)}
+                                className="btn-tactile rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700"
+                              >
+                                Receber
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+
+                  {/* Celular: cartões */}
+                  <ul className="divide-y divide-slate-100 md:hidden">
+                    {linhasVisiveis.map((l) => (
+                      <li key={l.parcela.id}>
+                        <button
+                          type="button"
+                          disabled={l.saldo <= 0}
+                          onClick={() => onAbrirPagamento(l.parcela, l.venda, l.cliente)}
+                          className="flex w-full items-center gap-3 px-4 py-3.5 text-left enabled:active:bg-slate-50"
+                        >
+                          <div className="min-w-0 flex-1 space-y-1.5">
+                            <div className="flex items-baseline justify-between gap-3">
+                              <p className="truncate font-semibold text-slate-900">{l.cliente.nome}</p>
+                              <p className="shrink-0 font-bold text-slate-900 tabular-nums">{formatarMoeda(l.saldo)}</p>
+                            </div>
+                            <p className="text-sm text-slate-600">
+                              Parcela {l.parcela.numero} de {l.venda.parcelas.length} · {l.cliente.bairro ?? l.cliente.endereco}
+                            </p>
+                            <SituacaoParcela l={l} />
+                          </div>
+                          {l.saldo > 0 && <ChevronRight className="h-5 w-5 shrink-0 text-slate-400" />}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
+            </div>
+          </section>
+        )}
+
+        {/* ===================== PRODUTOS ===================== */}
+        {aba === 'produtos' && (
+          <AbaProdutos
+            produtos={produtos}
+            paraRepor={produtosParaRepor}
+            onAdicionarProduto={onAdicionarProduto}
+            onAjustarEstoque={onAjustarEstoque}
+            onRegistrarAvaria={onRegistrarAvaria}
+            onAlternarAtivoProduto={onAlternarAtivoProduto}
+            onAlterarPrecoProduto={onAlterarPrecoProduto}
+            onAlterarFotoProduto={onAlterarFotoProduto}
+          />
+        )}
+
+        {/* ===================== VENDEDORES ===================== */}
+        {aba === 'vendedores' && (
+          <section className="animate-emil-enter space-y-4">
+            <div>
+              <h2 className="text-base font-bold text-slate-900">Vendedores</h2>
+              <p className="text-sm text-slate-600">
+                Cada vendedor só vê os próprios clientes. Quem for desativado perde o acesso, mas o histórico fica.
+              </p>
+            </div>
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+              {usuarios
+                .filter((u) => u.perfil === 'Vendedor')
+                .map((v) => {
+                  const carteira = clientes.filter((c) => c.vendedorId === v.id).length;
+                  const parcelasDele = linhas.filter((l) => l.venda.vendedorId === v.id);
+                  const recebido = parcelasDele.reduce((s, l) => s + l.parcela.valorPago, 0);
+                  const atrasadoDele = parcelasDele.filter((l) => l.atrasada).reduce((s, l) => s + l.saldo, 0);
+                  return (
+                    <div
+                      key={v.id}
+                      className={`flex flex-col rounded-xl border border-slate-200 bg-white p-5 ${v.ativo ? '' : 'opacity-70'}`}
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <h3 className="font-bold text-slate-900">{v.nome}</h3>
+                          <p className="truncate text-sm text-slate-600">{v.email}</p>
+                        </div>
+                        <span
+                          className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold ${
+                            v.ativo ? 'bg-emerald-50 text-emerald-800' : 'bg-slate-200 text-slate-700'
+                          }`}
+                        >
+                          {v.ativo ? 'Ativo' : 'Desativado'}
                         </span>
-                        <div className="flex items-center gap-1.5">
-                          {precisaRepor && prod.ativo && (
-                            <span className="rounded-full bg-red-50 px-2.5 py-0.5 text-[11px] font-bold text-red-700 ring-1 ring-red-200">
-                              Repor Estoque (RN-12)
-                            </span>
-                          )}
-                          {!prod.ativo && (
-                            <span className="rounded-full bg-slate-200 px-2.5 py-0.5 text-[11px] font-bold text-slate-700">
-                              Desativado (RN-13)
-                            </span>
-                          )}
-                        </div>
                       </div>
 
-                      <h4 className="mt-2.5 text-sm font-bold text-slate-900">{prod.nome}</h4>
+                      <dl className="mt-4 grid grid-cols-3 gap-2 text-center">
+                        <Numero rotulo="Clientes" valor={String(carteira)} />
+                        <Numero rotulo="Recebeu" valor={formatarMoeda(recebido)} cor="text-emerald-700" />
+                        <Numero rotulo="Atrasado" valor={formatarMoeda(atrasadoDele)} cor={atrasadoDele ? 'text-red-700' : undefined} />
+                      </dl>
 
-                      {/* Preço e edição com congelamento em vendas existentes (RN-17) */}
-                      <div className="mt-2 flex items-baseline justify-between">
-                        {editandoPrecoId === prod.id ? (
-                          <div className="flex items-center gap-2">
-                            <input
-                              type="number"
-                              step="0.01"
-                              value={precoTemp}
-                              onChange={(e) => setPrecoTemp(e.target.value)}
-                              className="w-28 rounded-lg px-2.5 py-1 text-sm font-mono font-bold ring-2 ring-emerald-600 focus:outline-none"
-                            />
-                            <button
-                              type="button"
-                              onClick={() => {
-                                const val = Number(precoTemp);
-                                if (val > 0) onAlterarPrecoProduto(prod.id, Math.round(val * 100) / 100);
-                                setEditandoPrecoId(null);
-                              }}
-                              className="rounded-lg bg-emerald-600 px-2.5 py-1 text-xs font-bold text-white"
-                            >
-                              Salvar
-                            </button>
-                          </div>
-                        ) : (
-                          <div className="flex items-center gap-2">
-                            <span className="text-xl font-extrabold text-slate-900 font-mono tabular-nums">
-                              {formatarMoeda(prod.preco)}
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setEditandoPrecoId(prod.id);
-                                setPrecoTemp(prod.preco.toFixed(2));
-                              }}
-                              className="text-[11px] font-semibold text-emerald-700 hover:underline"
-                            >
-                              Alterar preço
-                            </button>
-                          </div>
-                        )}
-                      </div>
-
-                      {/* Indicadores de Estoque e Avarias (RN-11, RN-12, RN-48) */}
-                      <div className="mt-4 grid grid-cols-2 gap-2 rounded-xl bg-slate-50 p-3 text-xs ring-1 ring-slate-200/60">
-                        <div>
-                          <span className="text-[11px] text-slate-400 block">Disponível</span>
-                          <span
-                            className={`font-mono text-sm font-extrabold tabular-nums ${
-                              prod.estoque < 0
-                                ? 'text-red-600'
-                                : prod.estoque === 0
-                                ? 'text-amber-600'
-                                : 'text-slate-900'
-                            }`}
-                          >
-                            {prod.estoque} un.
-                          </span>
-                        </div>
-                        <div>
-                          <span className="text-[11px] text-slate-400 block">Avariados (RN-48)</span>
-                          <span className="font-mono text-sm font-bold text-slate-700 tabular-nums">
-                            {prod.quantidadeAvariada} un.
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="mt-4 pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => onAjustarEstoque(prod.id, 5)}
-                          className="btn-tactile rounded-lg bg-emerald-50 px-2.5 py-1.5 text-xs font-bold text-emerald-700 hover:bg-emerald-100 tabular-nums"
-                        >
-                          +5 Estoque
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onRegistrarAvaria(prod.id)}
-                          className="btn-tactile inline-flex items-center gap-1 rounded-lg bg-amber-50 px-2.5 py-1.5 text-xs font-semibold text-amber-800 hover:bg-amber-100"
-                          title="RN-48: Marcar 1 unidade como avariada"
-                        >
-                          <Wrench className="w-3.5 h-3.5" />
-                          +1 Avaria
-                        </button>
+                      <div className="mt-4 space-y-1.5 text-sm text-slate-700">
+                        <p className="flex items-center gap-2">
+                          <Clock className="h-4 w-4 text-slate-500" />
+                          Trabalha das {v.inicioExpediente} às {v.fimExpediente}
+                        </p>
+                        <p className="flex items-start gap-2">
+                          <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-slate-500" />
+                          <span>Sai de: {v.partidaEndereco || 'endereço não informado'}</span>
+                        </p>
                       </div>
 
                       <button
                         type="button"
-                        onClick={() => onAlternarAtivoProduto(prod.id)}
-                        className="btn-tactile inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-500 hover:bg-slate-100 hover:text-slate-800"
-                        title="RN-13: Produto com vendas não é excluído, apenas desativado"
+                        onClick={() => onAlternarAtivoUsuario(v.id)}
+                        className="btn-tactile mt-5 self-start rounded-lg border border-slate-300 px-3.5 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
                       >
-                        <Ban className="w-3.5 h-3.5" />
-                        {prod.ativo ? 'Desativar' : 'Reativar'}
+                        {v.ativo ? 'Desativar acesso' : 'Reativar acesso'}
                       </button>
                     </div>
-                  </div>
-                );
-              })}
+                  );
+                })}
             </div>
-          </div>
+          </section>
+        )}
 
-          {/* Formulário Novo Produto (RN-09, RN-21) */}
-          <div className="surface-card rounded-2xl p-6 h-fit space-y-4">
-            <div>
-              <h3 className="text-base font-bold text-slate-900">Cadastrar Produto no Catálogo</h3>
-              <p className="text-xs text-slate-500 mt-0.5">
-                O catálogo pertence à loja (RN-10). Preços alterados no futuro não afetam vendas já feitas (RN-17).
-              </p>
-            </div>
-
-            <form onSubmit={salvarNovoProduto} className="space-y-3.5">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Nome do Produto (RN-09)
-                </label>
-                <input
-                  type="text"
-                  value={novoNome}
-                  onChange={(e) => setNovoNome(e.target.value)}
-                  placeholder="Ex: Jogo de Cama Queen 400 Fios"
-                  className="w-full rounded-xl px-3.5 py-2.5 text-xs ring-1 ring-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-600"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Categoria</label>
-                <select
-                  value={novaCategoria}
-                  onChange={(e) => setNovaCategoria(e.target.value)}
-                  className="w-full rounded-xl px-3.5 py-2.5 text-xs ring-1 ring-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600"
-                >
-                  <option value="Cama & Enxoval">Cama & Enxoval</option>
-                  <option value="Cozinha">Cozinha</option>
-                  <option value="Banho">Banho</option>
-                  <option value="Mesa Posta">Mesa Posta</option>
-                  <option value="Eletroportáteis">Eletroportáteis</option>
-                </select>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Preço R$ (RN-21)
-                  </label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    value={novoPreco}
-                    onChange={(e) => setNovoPreco(e.target.value)}
-                    placeholder="189.90"
-                    className="w-full rounded-xl px-3.5 py-2.5 text-xs font-mono tabular-nums ring-1 ring-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-600"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Estoque Inicial
-                  </label>
-                  <input
-                    type="number"
-                    value={novoEstoque}
-                    onChange={(e) => setNovoEstoque(e.target.value)}
-                    className="w-full rounded-xl px-3.5 py-2.5 text-xs font-mono tabular-nums ring-1 ring-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-600"
-                  />
-                </div>
-              </div>
-
-              {erroProduto && (
-                <p className="text-xs font-semibold text-red-600 bg-red-50 p-2.5 rounded-xl ring-1 ring-red-200">
-                  {erroProduto}
-                </p>
-              )}
-
-              <button
-                type="submit"
-                className="btn-tactile w-full inline-flex items-center justify-center gap-2 rounded-xl bg-slate-900 py-3 text-xs font-bold text-white hover:bg-slate-800"
-              >
-                <Plus className="w-4 h-4" />
-                Adicionar ao Catálogo
-              </button>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* ABA 3: EQUIPE DE VENDEDORES & ROTAS (RN-07, RN-16, RN-35) */}
-      {abaAtiva === 'equipe' && (
-        <div className="animate-emil-enter grid grid-cols-1 md:grid-cols-3 gap-4">
-          {usuarios
-            .filter((u) => u.perfil === 'Vendedor')
-            .map((vendedor) => {
-              const clientesVendedor = clientes.filter((c) => c.vendedorId === vendedor.id);
-              const vendasVendedor = vendas.filter((v) => v.vendedorId === vendedor.id);
-              const recebidoVendedor = vendasVendedor
-                .flatMap((v) => v.parcelas)
-                .reduce((acc, p) => acc + p.valorPago, 0);
-
-              return (
-                <div
-                  key={vendedor.id}
-                  className={`surface-card rounded-2xl p-5 flex flex-col justify-between ${
-                    !vendedor.ativo ? 'opacity-65 bg-slate-50' : ''
-                  }`}
-                >
-                  <div>
-                    <div className="flex items-center justify-between">
-                      <span
-                        className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
-                          vendedor.ativo
-                            ? 'bg-emerald-50 text-emerald-700'
-                            : 'bg-slate-200 text-slate-700'
-                        }`}
-                      >
-                        <span
-                          className={`h-1.5 w-1.5 rounded-full ${
-                            vendedor.ativo ? 'bg-emerald-500' : 'bg-slate-500'
-                          }`}
-                        />
-                        {vendedor.ativo ? 'Ativo em Campo' : 'Desativado (RN-07)'}
-                      </span>
-                      <span className="text-xs font-mono text-slate-400 tabular-nums">
-                        {vendedor.inicioExpediente} – {vendedor.fimExpediente}
-                      </span>
-                    </div>
-
-                    <h4 className="mt-3 text-base font-bold text-slate-900">{vendedor.nome}</h4>
-                    <p className="text-xs text-slate-500">{vendedor.email}</p>
-
-                    <div className="mt-3 flex items-start gap-2 rounded-xl bg-slate-50 p-3 text-xs text-slate-600 ring-1 ring-slate-200/60">
-                      <MapPin className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                      <div>
-                        <span className="font-semibold text-slate-800 block">
-                          Ponto de Partida (RN-35)
-                        </span>
-                        <span>{vendedor.partidaEndereco || 'Não configurado'}</span>
-                      </div>
-                    </div>
-
-                    <div className="mt-4 grid grid-cols-2 gap-3 text-xs">
-                      <div className="rounded-xl bg-slate-50 p-3 ring-1 ring-slate-200/60">
-                        <span className="text-slate-400 block">Carteira (RN-16)</span>
-                        <span className="text-base font-extrabold text-slate-900 tabular-nums font-mono">
-                          {clientesVendedor.length} clientes
-                        </span>
-                      </div>
-                      <div className="rounded-xl bg-slate-50 p-3 ring-1 ring-slate-200/60">
-                        <span className="text-slate-400 block">Cobrado</span>
-                        <span className="text-base font-extrabold text-emerald-700 tabular-nums font-mono">
-                          {formatarMoeda(recebidoVendedor)}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="mt-5 pt-3 border-t border-slate-100 flex items-center justify-between">
-                    <span className="text-[11px] text-slate-400">
-                      RN-07: Histórico sempre preservado
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => onAlternarAtivoUsuario(vendedor.id)}
-                      className="btn-tactile rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-200"
-                    >
-                      {vendedor.ativo ? 'Desativar Acesso' : 'Reativar Vendedor'}
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
-        </div>
-      )}
-
-      {/* ABA 4: REGRAS DA LOJA & ASSINATURA (RN-03 a RN-05, RN-29 a RN-31, RN-36) */}
-      {abaAtiva === 'regras' && (
-        <div className="animate-emil-enter grid grid-cols-1 md:grid-cols-2 gap-6">
-          <div className="surface-card rounded-2xl p-6 space-y-4">
-            <h3 className="text-base font-bold text-slate-900">
-              Status da Assinatura SaaS da Loja (RN-03 a RN-05)
-            </h3>
-            <p className="text-xs text-slate-500">
-              Teste o comportamento das regras de bloqueio alterando o status da assinatura da loja em tempo real:
-            </p>
-            <div className="grid grid-cols-2 gap-2.5">
-              {(['EmTeste', 'Ativa', 'Atrasada', 'Cancelada'] as StatusAssinatura[]).map((st) => (
-                <button
-                  key={st}
-                  type="button"
-                  onClick={() => onAtualizarLoja({ statusAssinatura: st })}
-                  className={`btn-tactile rounded-xl p-3.5 text-left ring-1 transition-all ${
-                    loja.statusAssinatura === st
-                      ? 'bg-slate-900 text-white ring-slate-900 shadow-sm'
-                      : 'bg-white text-slate-700 ring-slate-200 hover:bg-slate-50'
-                  }`}
-                >
-                  <span className="block text-xs font-extrabold">{st}</span>
-                  <span
-                    className={`mt-1 block text-[11px] ${
-                      loja.statusAssinatura === st ? 'text-slate-300' : 'text-slate-400'
-                    }`}
-                  >
-                    {st === 'EmTeste' || st === 'Ativa'
-                      ? 'Cria vendas e permite login'
-                      : st === 'Atrasada'
-                      ? 'RN-04: Bloqueia novas vendas'
-                      : 'RN-05: Bloqueia login e vendas'}
-                  </span>
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="surface-card rounded-2xl p-6 space-y-5">
-            <div className="flex items-center justify-between">
-              <div>
-                <h3 className="text-base font-bold text-slate-900">
-                  Multa, Juros (RN-29 a RN-31) e Rota (RN-36)
-                </h3>
-                <p className="text-xs text-slate-500">
-                  Por padrão vêm desligados na criação da loja.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() =>
-                  onAtualizarLoja({ multaEJurosAtivos: !loja.multaEJurosAtivos })
-                }
-                className={`btn-tactile rounded-full px-3.5 py-1.5 text-xs font-bold ${
-                  loja.multaEJurosAtivos
-                    ? 'bg-emerald-600 text-white'
-                    : 'bg-slate-200 text-slate-700'
+        {/* ===================== CONFIGURAÇÕES ===================== */}
+        {aba === 'configuracoes' && (
+          <section className="animate-emil-enter grid grid-cols-1 gap-6 lg:grid-cols-2">
+            {/* RN-03 a RN-05 */}
+            <div className="rounded-xl border border-slate-200 bg-white p-5">
+              <h2 className="text-base font-bold text-slate-900">Plano da loja</h2>
+              <p className="text-sm text-slate-600">A mensalidade que a loja paga para usar o sistema.</p>
+              <div
+                className={`mt-4 rounded-lg border p-4 ${
+                  lojaPodeCriarVendas(loja) ? 'border-emerald-200 bg-emerald-50/60' : 'border-red-200 bg-red-50'
                 }`}
               >
-                {loja.multaEJurosAtivos ? 'Multa/Juros Ativos' : 'Multa/Juros Desligados'}
-              </button>
+                <p className="font-semibold text-slate-900">{NOMES_PLANO[loja.statusAssinatura].titulo}</p>
+                <p className="text-sm text-slate-700">{NOMES_PLANO[loja.statusAssinatura].explicacao}</p>
+              </div>
+              <dl className="mt-4 grid grid-cols-2 gap-3 text-sm">
+                <div>
+                  <dt className="text-slate-600">Mensalidade</dt>
+                  <dd className="font-semibold text-slate-900 tabular-nums">
+                    {loja.valorMensalidade > 0 ? formatarMoeda(loja.valorMensalidade) : 'Grátis no teste'}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-slate-600">Próximo vencimento</dt>
+                  <dd className="font-semibold text-slate-900 tabular-nums">
+                    {formatarDataCurta(loja.vencimentoMensalidade)}{' '}
+                    <span className="font-normal text-slate-600">({quandoRelativo(hoje, loja.vencimentoMensalidade)})</span>
+                  </dd>
+                </div>
+              </dl>
             </div>
 
-            <div className="grid grid-cols-3 gap-3">
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                  Multa Fixa (%)
-                </label>
-                <input
-                  type="number"
-                  step="0.5"
-                  value={loja.percentualMulta}
-                  onChange={(e) =>
-                    onAtualizarLoja({ percentualMulta: Number(e.target.value) || 0 })
-                  }
-                  className="w-full rounded-xl px-3 py-2 text-xs font-mono tabular-nums ring-1 ring-slate-200"
-                />
+            <div className="space-y-6">
+              {/* RN-29 a RN-31 */}
+              <div className="rounded-xl border border-slate-200 bg-white p-5">
+                <div className="flex items-start justify-between gap-4">
+                  <div>
+                    <h2 className="text-base font-bold text-slate-900">Multa e juros por atraso</h2>
+                    <p className="text-sm text-slate-600">
+                      Quando ligado, o valor com acréscimo aparece na hora de receber.
+                    </p>
+                  </div>
+                  <Interruptor
+                    ligado={loja.multaEJurosAtivos}
+                    onChange={() => onAtualizarLoja({ multaEJurosAtivos: !loja.multaEJurosAtivos })}
+                    rotulo="Cobrar multa e juros"
+                  />
+                </div>
+                <div className={`mt-4 grid grid-cols-2 gap-3 ${loja.multaEJurosAtivos ? '' : 'pointer-events-none opacity-50'}`}>
+                  <CampoNumero
+                    rotulo="Multa (uma vez)"
+                    sufixo="%"
+                    ajuda="Máximo 2% (CDC)"
+                    valor={loja.percentualMulta}
+                    passo={0.5}
+                    onChange={(n) => onAtualizarLoja({ percentualMulta: Math.min(2, Math.max(0, n)) })}
+                  />
+                  <CampoNumero
+                    rotulo="Juros por mês"
+                    sufixo="%"
+                    ajuda="Cobrado por dia de atraso"
+                    valor={loja.percentualJurosMensal}
+                    passo={0.5}
+                    onChange={(n) => onAtualizarLoja({ percentualJurosMensal: Math.max(0, n) })}
+                  />
+                </div>
               </div>
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                  Juros Mensal (%)
-                </label>
-                <input
-                  type="number"
-                  step="0.5"
-                  value={loja.percentualJurosMensal}
-                  onChange={(e) =>
-                    onAtualizarLoja({ percentualJurosMensal: Number(e.target.value) || 0 })
-                  }
-                  className="w-full rounded-xl px-3 py-2 text-xs font-mono tabular-nums ring-1 ring-slate-200"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                  Minutos / Visita (RN-36)
-                </label>
-                <input
-                  type="number"
-                  value={loja.minutosPorVisita}
-                  onChange={(e) =>
-                    onAtualizarLoja({
-                      minutosPorVisita: Math.max(5, Number(e.target.value) || 10),
-                    })
-                  }
-                  className="w-full rounded-xl px-3 py-2 text-xs font-mono tabular-nums ring-1 ring-slate-200"
-                />
+
+              {/* RN-36 */}
+              <div className="rounded-xl border border-slate-200 bg-white p-5">
+                <h2 className="text-base font-bold text-slate-900">Rota de cobrança</h2>
+                <p className="text-sm text-slate-600">Tempo médio em cada casa, usado para montar a rota do dia.</p>
+                <div className="mt-4 max-w-[12rem]">
+                  <CampoNumero
+                    rotulo="Tempo por visita"
+                    sufixo="min"
+                    valor={loja.minutosPorVisita}
+                    passo={5}
+                    onChange={(n) => onAtualizarLoja({ minutosPorVisita: Math.max(5, n || 10) })}
+                  />
+                </div>
               </div>
             </div>
-          </div>
-        </div>
-      )}
+          </section>
+        )}
+      </main>
     </div>
   );
 };
+
+// ------------------------------------------------------------------
+// Peças pequenas
+
+export function BotaoSair({ nome, onSair }: { nome: string; onSair: () => void }) {
+  return (
+    <div className="flex items-center gap-2">
+      <span className="hidden max-w-[12rem] truncate text-sm font-medium text-slate-700 md:block">{nome}</span>
+      <button
+        type="button"
+        onClick={onSair}
+        className="btn-tactile inline-flex items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+      >
+        <LogOut className="h-4 w-4" /> Sair
+      </button>
+    </div>
+  );
+}
+
+const TONS = {
+  vermelho: { valor: 'text-red-700', icone: 'bg-red-50 text-red-600' },
+  ambar: { valor: 'text-amber-800', icone: 'bg-amber-50 text-amber-600' },
+  neutro: { valor: 'text-slate-900', icone: 'bg-slate-100 text-slate-600' },
+  verde: { valor: 'text-emerald-700', icone: 'bg-emerald-50 text-emerald-600' },
+};
+
+function Resumo(props: {
+  titulo: string;
+  valor: string;
+  detalhe: string;
+  tom: keyof typeof TONS;
+  icon: typeof Clock;
+  onClick: () => void;
+}) {
+  const Icon = props.icon;
+  const tom = TONS[props.tom];
+  return (
+    <button
+      type="button"
+      onClick={props.onClick}
+      className="btn-tactile rounded-xl border border-slate-200 bg-white p-4 text-left hover:border-slate-300 hover:shadow-sm"
+    >
+      <div className="flex items-center gap-2">
+        <span className={`inline-flex h-7 w-7 items-center justify-center rounded-lg ${tom.icone}`}>
+          <Icon className="h-4 w-4" />
+        </span>
+        <span className="text-sm font-semibold text-slate-700">{props.titulo}</span>
+      </div>
+      <p className={`mt-2 text-xl font-bold tabular-nums sm:text-2xl ${tom.valor}`}>{props.valor}</p>
+      <p className="text-sm text-slate-600">{props.detalhe}</p>
+    </button>
+  );
+}
+
+function Numero({ rotulo, valor, cor }: { rotulo: string; valor: string; cor?: string }) {
+  return (
+    <div className="rounded-lg bg-slate-50 px-2 py-2.5">
+      <dt className="text-xs text-slate-600">{rotulo}</dt>
+      <dd className={`text-sm font-bold tabular-nums ${cor ?? 'text-slate-900'}`}>{valor}</dd>
+    </div>
+  );
+}
+
+function Interruptor({ ligado, onChange, rotulo }: { ligado: boolean; onChange: () => void; rotulo: string }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={ligado}
+      aria-label={rotulo}
+      onClick={onChange}
+      className={`relative h-7 w-12 shrink-0 rounded-full transition-colors ${ligado ? 'bg-emerald-600' : 'bg-slate-300'}`}
+    >
+      <span
+        className={`absolute top-0.5 h-6 w-6 rounded-full bg-white shadow transition-transform ${
+          ligado ? 'translate-x-[1.375rem]' : 'translate-x-0.5'
+        }`}
+      />
+    </button>
+  );
+}
+
+function CampoNumero(props: {
+  rotulo: string;
+  sufixo: string;
+  ajuda?: string;
+  valor: number;
+  passo: number;
+  onChange: (n: number) => void;
+}) {
+  return (
+    <label className="block">
+      <span className="mb-1 block text-sm font-medium text-slate-700">{props.rotulo}</span>
+      <span className="relative block">
+        <input
+          type="number"
+          step={props.passo}
+          value={props.valor}
+          onChange={(e) => props.onChange(Number(e.target.value) || 0)}
+          className="w-full rounded-lg border border-slate-300 py-2 pl-3 pr-10 text-sm tabular-nums focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20"
+        />
+        <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-sm text-slate-500">
+          {props.sufixo}
+        </span>
+      </span>
+      {props.ajuda && <span className="mt-1 block text-xs text-slate-500">{props.ajuda}</span>}
+    </label>
+  );
+}
+
+// ------------------------------------------------------------------
+// Foto do produto: no celular abre a câmera traseira; no computador, escolhe arquivo.
+
+function SeletorFoto(props: { foto?: string; rotulo: string; onFoto: (url: string | undefined) => void; pequeno?: boolean }) {
+  const [erro, setErro] = useState<string | null>(null);
+  const [carregando, setCarregando] = useState(false);
+
+  const escolher = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const arquivo = e.target.files?.[0];
+    e.target.value = ''; // permite escolher a mesma foto de novo
+    if (!arquivo) return;
+    setCarregando(true);
+    setErro(null);
+    try {
+      props.onFoto(await reduzirFoto(arquivo));
+    } catch (err) {
+      setErro((err as Error).message);
+    } finally {
+      setCarregando(false);
+    }
+  };
+
+  const tamanho = props.pequeno ? 'h-16 w-16' : 'h-40 w-full';
+  return (
+    <div className={props.pequeno ? 'shrink-0' : ''}>
+      <label
+        className={`relative flex ${tamanho} cursor-pointer items-center justify-center overflow-hidden rounded-lg border ${
+          props.foto ? 'border-slate-200' : 'border-dashed border-slate-300 bg-slate-50 hover:bg-slate-100'
+        } focus-within:ring-2 focus-within:ring-emerald-600/40`}
+        title={props.rotulo}
+      >
+        <input type="file" accept="image/*" capture="environment" onChange={escolher} className="sr-only" aria-label={props.rotulo} />
+        {props.foto ? (
+          <img src={props.foto} alt="" className="h-full w-full object-cover" />
+        ) : (
+          <span className="flex flex-col items-center gap-1 text-slate-500">
+            {props.pequeno ? <ImageOff className="h-5 w-5" /> : <Camera className="h-6 w-6" />}
+            {!props.pequeno && <span className="text-sm font-medium">{carregando ? 'Preparando…' : props.rotulo}</span>}
+          </span>
+        )}
+        {props.foto && props.pequeno && (
+          <span className="absolute inset-x-0 bottom-0 bg-slate-900/60 py-0.5 text-center text-[10px] font-semibold text-white">
+            trocar
+          </span>
+        )}
+      </label>
+      {props.foto && !props.pequeno && (
+        <button type="button" onClick={() => props.onFoto(undefined)} className="mt-1 text-sm font-medium text-slate-600 hover:underline">
+          Remover foto
+        </button>
+      )}
+      {erro && <p className="mt-1 text-xs font-medium text-red-700">{erro}</p>}
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------
+// Aba de produtos
+
+function AbaProdutos(props: {
+  produtos: Produto[];
+  paraRepor: Produto[];
+  onAdicionarProduto: OwnerDashboardProps['onAdicionarProduto'];
+  onAjustarEstoque: OwnerDashboardProps['onAjustarEstoque'];
+  onRegistrarAvaria: OwnerDashboardProps['onRegistrarAvaria'];
+  onAlternarAtivoProduto: OwnerDashboardProps['onAlternarAtivoProduto'];
+  onAlterarPrecoProduto: OwnerDashboardProps['onAlterarPrecoProduto'];
+  onAlterarFotoProduto: OwnerDashboardProps['onAlterarFotoProduto'];
+}) {
+  const [foto, setFoto] = useState<string | undefined>();
+  const [nome, setNome] = useState('');
+  const [categoria, setCategoria] = useState('Cama & Enxoval');
+  const [preco, setPreco] = useState('');
+  const [estoque, setEstoque] = useState('10');
+  const [erro, setErro] = useState<string | null>(null);
+  const [editandoId, setEditandoId] = useState<string | null>(null);
+  const [precoTemp, setPrecoTemp] = useState('');
+
+  const salvar = (e: React.FormEvent) => {
+    e.preventDefault();
+    const p = Number(preco.replace(',', '.'));
+    if (!nome.trim()) return setErro('Escreva o nome do produto.'); // RN-09
+    if (isNaN(p) || p <= 0) return setErro('O preço precisa ser maior que zero.'); // RN-09
+    if (Math.round(p * 100) / 100 !== p) return setErro('Use no máximo 2 casas depois da vírgula.'); // RN-21
+    props.onAdicionarProduto(nome.trim(), categoria, p, parseInt(estoque, 10) || 0, foto);
+    setFoto(undefined);
+    setNome('');
+    setPreco('');
+    setEstoque('10');
+    setErro(null);
+  };
+
+  const ordenados = [...props.produtos].sort(
+    (a, b) => Number(b.ativo) - Number(a.ativo) || a.estoque - b.estoque,
+  );
+
+  return (
+    <section className="animate-emil-enter grid grid-cols-1 gap-6 lg:grid-cols-3">
+      <div className="space-y-4 lg:col-span-2">
+        <div>
+          <h2 className="text-base font-bold text-slate-900">Produtos</h2>
+          <p className="text-sm text-slate-600">O catálogo é o mesmo para todos os vendedores.</p>
+        </div>
+
+        {/* RN-12 */}
+        {props.paraRepor.length > 0 && (
+          <div className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4">
+            <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
+            <div className="text-sm">
+              <p className="font-semibold text-amber-900">
+                {plural(props.paraRepor.length, 'produto acabou', 'produtos acabaram')}:{' '}
+                {props.paraRepor.map((p) => p.nome).join(', ')}
+              </p>
+              <p className="text-amber-800">
+                O estoque pode ficar negativo porque os vendedores vendem sem internet e só avisam o sistema depois.
+              </p>
+            </div>
+          </div>
+        )}
+
+        <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white">
+          {ordenados.map((prod) => {
+            const acabou = prod.ativo && prod.estoque <= 0;
+            return (
+              <li key={prod.id} className={`p-4 ${prod.ativo ? '' : 'bg-slate-50'}`}>
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                  <div className="flex min-w-0 gap-3">
+                  <SeletorFoto
+                    foto={prod.fotoUrl}
+                    rotulo={prod.fotoUrl ? `Trocar foto de ${prod.nome}` : `Tirar foto de ${prod.nome}`}
+                    onFoto={(url) => props.onAlterarFotoProduto(prod.id, url)}
+                    pequeno
+                  />
+                  <div className="min-w-0">
+                    <p className="text-xs font-medium text-slate-500">{prod.categoria}</p>
+                    <p className={`font-semibold ${prod.ativo ? 'text-slate-900' : 'text-slate-500 line-through'}`}>
+                      {prod.nome}
+                    </p>
+                    <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+                      {editandoId === prod.id ? (
+                        <form
+                          className="flex items-center gap-2"
+                          onSubmit={(e) => {
+                            e.preventDefault();
+                            const v = Number(precoTemp.replace(',', '.'));
+                            if (v > 0) props.onAlterarPrecoProduto(prod.id, Math.round(v * 100) / 100);
+                            setEditandoId(null);
+                          }}
+                        >
+                          <input
+                            autoFocus
+                            value={precoTemp}
+                            onChange={(e) => setPrecoTemp(e.target.value)}
+                            inputMode="decimal"
+                            className="w-24 rounded-md border border-emerald-600 px-2 py-1 text-sm tabular-nums focus:outline-none"
+                          />
+                          <button type="submit" className="font-semibold text-emerald-700">
+                            Salvar
+                          </button>
+                          <button type="button" onClick={() => setEditandoId(null)} className="text-slate-600">
+                            Cancelar
+                          </button>
+                        </form>
+                      ) : (
+                        <>
+                          <span className="font-bold text-slate-900 tabular-nums">{formatarMoeda(prod.preco)}</span>
+                          {prod.ativo && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditandoId(prod.id);
+                                setPrecoTemp(prod.preco.toFixed(2).replace('.', ','));
+                              }}
+                              className="font-medium text-emerald-700 hover:underline"
+                            >
+                              mudar preço
+                            </button>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  </div>
+                  </div>
+
+                  <div className="flex shrink-0 items-center gap-3 sm:flex-col sm:items-end sm:gap-1">
+                    {!prod.ativo ? (
+                      <span className="rounded-full bg-slate-200 px-2.5 py-1 text-xs font-semibold text-slate-700">
+                        Fora do catálogo
+                      </span>
+                    ) : acabou ? (
+                      <span className="rounded-full bg-red-50 px-2.5 py-1 text-sm font-semibold text-red-700 tabular-nums">
+                        {prod.estoque < 0 ? `Faltam ${-prod.estoque} un.` : 'Acabou'}
+                      </span>
+                    ) : (
+                      <span className="text-sm font-semibold text-slate-900 tabular-nums">{prod.estoque} em estoque</span>
+                    )}
+                    {prod.quantidadeAvariada > 0 && (
+                      <span className="text-xs text-slate-600 tabular-nums">{prod.quantidadeAvariada} com defeito</span>
+                    )}
+                  </div>
+                </div>
+
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {prod.ativo && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => props.onAjustarEstoque(prod.id, 5)}
+                        className="btn-tactile inline-flex items-center gap-1 rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                      >
+                        <Plus className="h-4 w-4" /> 5 no estoque
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => props.onRegistrarAvaria(prod.id)}
+                        className="btn-tactile inline-flex items-center gap-1 rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                      >
+                        <Wrench className="h-4 w-4" /> 1 com defeito
+                      </button>
+                    </>
+                  )}
+                  {/* RN-13: produto com vendas não é excluído, só sai do catálogo */}
+                  <button
+                    type="button"
+                    onClick={() => props.onAlternarAtivoProduto(prod.id)}
+                    className="btn-tactile inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-sm font-medium text-slate-600 hover:bg-slate-100"
+                  >
+                    <Ban className="h-4 w-4" /> {prod.ativo ? 'Tirar do catálogo' : 'Voltar ao catálogo'}
+                  </button>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+
+      <form onSubmit={salvar} className="h-fit space-y-4 rounded-xl border border-slate-200 bg-white p-5">
+        <div>
+          <h2 className="text-base font-bold text-slate-900">Novo produto</h2>
+          <p className="text-sm text-slate-600">Mudar o preço depois não altera vendas já feitas.</p>
+        </div>
+
+        <div>
+          <span className="mb-1 block text-sm font-medium text-slate-700">Foto do produto</span>
+          <SeletorFoto foto={foto} rotulo="Tirar ou escolher foto" onFoto={setFoto} />
+        </div>
+
+        <label className="block">
+          <span className="mb-1 block text-sm font-medium text-slate-700">Nome</span>
+          <input
+            value={nome}
+            onChange={(e) => setNome(e.target.value)}
+            placeholder="Ex.: Jogo de cama queen"
+            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20"
+          />
+        </label>
+
+        <label className="block">
+          <span className="mb-1 block text-sm font-medium text-slate-700">Categoria</span>
+          <select
+            value={categoria}
+            onChange={(e) => setCategoria(e.target.value)}
+            className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none"
+          >
+            {['Cama & Enxoval', 'Cozinha', 'Banho', 'Mesa Posta', 'Eletroportáteis'].map((c) => (
+              <option key={c}>{c}</option>
+            ))}
+          </select>
+        </label>
+
+        <div className="grid grid-cols-2 gap-3">
+          <label className="block">
+            <span className="mb-1 block text-sm font-medium text-slate-700">Preço (R$)</span>
+            <input
+              value={preco}
+              onChange={(e) => setPreco(e.target.value)}
+              inputMode="decimal"
+              placeholder="189,90"
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm tabular-nums focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20"
+            />
+          </label>
+          <label className="block">
+            <span className="mb-1 block text-sm font-medium text-slate-700">Quantidade</span>
+            <input
+              type="number"
+              value={estoque}
+              onChange={(e) => setEstoque(e.target.value)}
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm tabular-nums focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20"
+            />
+          </label>
+        </div>
+
+        {erro && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm font-medium text-red-700">{erro}</p>}
+
+        <button
+          type="submit"
+          className="btn-tactile inline-flex w-full items-center justify-center gap-2 rounded-lg bg-emerald-600 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700"
+        >
+          <Plus className="h-4 w-4" /> Adicionar produto
+        </button>
+      </form>
+    </section>
+  );
+}
