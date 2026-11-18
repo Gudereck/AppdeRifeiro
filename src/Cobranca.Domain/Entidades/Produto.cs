@@ -53,6 +53,16 @@ public class Produto : EntidadeDaLoja
         Preco = preco;
     }
 
+    /// <summary>RN-17: mudar o preço não mexe nas vendas já feitas (o item guarda o preço da época).</summary>
+    public void Alterar(string nome, decimal preco, Guid? categoriaId)
+    {
+        Exigir(!string.IsNullOrWhiteSpace(nome), "RN-09", "O nome do produto é obrigatório.");
+        ValidarPreco(preco);
+        Nome = nome.Trim();
+        Preco = preco;
+        CategoriaId = categoriaId;
+    }
+
     public void AlterarFoto(string? fotoUrl) => FotoUrl = fotoUrl;
     public void Desativar() => Ativo = false;
     public void Reativar() => Ativo = true;
