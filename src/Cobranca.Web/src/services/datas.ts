@@ -31,3 +31,14 @@ export function quandoRelativo(hoje: string, data: string): string {
   if (d === -1) return 'ontem';
   return d > 0 ? `em ${d} dias` : `há ${-d} dias`;
 }
+
+/** Data (YYYY-MM-DD) de um instante ISO no fuso de Brasília: um pagamento às 22h não pode cair no dia seguinte. */
+export function dataEmBrasilia(iso: string): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date(iso));
+}
+
+/** "Bom dia", "Boa tarde" ou "Boa noite" pela hora de Brasília. */
+export function saudacao(agora = new Date()): string {
+  const hora = Number(new Intl.DateTimeFormat('pt-BR', { hour: 'numeric', hourCycle: 'h23', timeZone: 'America/Sao_Paulo' }).format(agora));
+  return hora < 12 ? 'Bom dia' : hora < 18 ? 'Boa tarde' : 'Boa noite';
+}

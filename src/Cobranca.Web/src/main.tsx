@@ -129,6 +129,11 @@ function App() {
       onConfirmarPagamento={(parcelaId, valor) => executar(() => acoes.receber(parcelaId, valor), 'Pagamento registrado.')}
     />
   );
+  const criarVenda = async (venda: Parameters<typeof acoes.criarVenda>[0]) => {
+    const avisos = await acoes.criarVenda(venda);
+    await recarregar();
+    return avisos;
+  };
   const abrirPagamento = (parcela: Parcela, venda: Venda, cliente: Cliente) => setSelecao({ parcela, venda, cliente });
 
   if (usuario.perfil === 'Vendedor') {
@@ -142,11 +147,7 @@ function App() {
           produtos={dados.produtos}
           hoje={hoje}
           onAbrirPagamento={abrirPagamento}
-          onCriarVenda={async (venda) => {
-            const avisos = await acoes.criarVenda(venda);
-            await recarregar();
-            return avisos;
-          }}
+          onCriarVenda={criarVenda}
           onCriarCliente={(c) => executar(() => acoes.criarCliente(c), 'Cliente cadastrado.')}
           onSair={sair}
         />
@@ -171,6 +172,7 @@ function App() {
         usuarioNome={usuario.nome}
         onSair={sair}
         onAbrirPagamento={abrirPagamento}
+        onCriarVenda={criarVenda}
         onAdicionarProduto={(nome, categoria, preco, estoque, fotoUrl) =>
           executar(() => acoes.criarProduto(dados, nome, categoria, preco, estoque, fotoUrl), 'Produto cadastrado.')
         }

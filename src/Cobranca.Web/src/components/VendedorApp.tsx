@@ -391,7 +391,7 @@ function AbaEstoque({ produtos }: { produtos: Produto[] }) {
               <div className="mt-1 flex items-center justify-between gap-2">
                 <span className="font-bold text-slate-900 tabular-nums">{formatarMoeda(p.preco)}</span>
                 {p.estoque > 0 ? (
-                  <span className="text-sm font-medium text-emerald-700 tabular-nums">{p.estoque} disponíveis</span>
+                  <span className="text-sm font-medium text-emerald-700 tabular-nums">{plural(p.estoque, 'disponível', 'disponíveis')}</span>
                 ) : (
                   <span className="rounded-full bg-red-50 px-2 py-0.5 text-xs font-semibold text-red-700">Sem estoque</span>
                 )}

@@ -1,21 +1,26 @@
 import React, { useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  ArrowRight,
   Ban,
+  Bell,
   CalendarDays,
   CheckCircle2,
   Camera,
   ChevronRight,
   Clock,
   ImageOff,
+  LayoutGrid,
   LogOut,
   MapPin,
+  MapPinned,
   Package,
   Plus,
   Receipt,
   Search,
   Settings,
   ShieldAlert,
+  ShoppingBag,
   Users,
   Wallet,
   Wrench,
@@ -30,8 +35,10 @@ import {
   obterSaldoParcela,
   parcelaEstaAtrasada,
 } from '../services/calculadoraParcelas';
-import { dataPorExtenso, diasEntre, plural, quandoRelativo } from '../services/datas';
+import { dataEmBrasilia, dataPorExtenso, diasEntre, plural, quandoRelativo, saudacao } from '../services/datas';
 import { reduzirFoto } from '../services/imagem';
+import type { AvisoEstoque, NovaVenda as PedidoVenda } from '../services/dados';
+import { NovaVenda } from './NovaVenda';
 
 // Os códigos RN-xx ficam só nos comentários: a tela fala a língua do dono da loja.
 
@@ -43,6 +50,8 @@ interface OwnerDashboardProps {
   vendas: Venda[];
   hoje: string;
   onAbrirPagamento: (parcela: Parcela, venda: Venda, cliente: Cliente) => void;
+  /** Lança erro se a API recusar; devolve os avisos de estoque. */
+  onCriarVenda: (venda: PedidoVenda & { id: string }) => Promise<AvisoEstoque[]>;
   onAdicionarProduto: (nome: string, categoria: string, preco: number, estoque: number, fotoUrl?: string) => void;
   onAjustarEstoque: (produtoId: string, delta: number) => void;
   onRegistrarAvaria: (produtoId: string) => void;
@@ -57,7 +66,7 @@ interface OwnerDashboardProps {
   onSair: () => void;
 }
 
-type Aba = 'cobrancas' | 'produtos' | 'vendedores' | 'configuracoes';
+type Aba = 'inicio' | 'cobrancas' | 'produtos' | 'vendedores' | 'configuracoes';
 type Filtro = 'receber' | 'atrasadas' | 'hoje' | 'pagas' | 'todas';
 
 interface LinhaCobranca {
@@ -133,6 +142,7 @@ export const OwnerDashboard: React.FC<OwnerDashboardProps> = ({
   vendas,
   hoje,
   onAbrirPagamento,
+  onCriarVenda,
   onAdicionarProduto,
   onAjustarEstoque,
   onRegistrarAvaria,
@@ -145,7 +155,8 @@ export const OwnerDashboard: React.FC<OwnerDashboardProps> = ({
   usuarioNome,
   onSair,
 }) => {
-  const [aba, setAba] = useState<Aba>('cobrancas');
+  const [aba, setAba] = useState<Aba>('inicio');
+  const [novaVenda, setNovaVenda] = useState(false);
   const [filtro, setFiltro] = useState<Filtro>('receber');
   const [busca, setBusca] = useState('');
 
@@ -180,6 +191,30 @@ export const OwnerDashboard: React.FC<OwnerDashboardProps> = ({
   const totalHoje = vencemHoje.reduce((s, l) => s + l.saldo, 0);
   const produtosParaRepor = produtos.filter((p) => p.ativo && p.estoque <= 0); // RN-12
 
+  // ---- Números do mês (no fuso de Brasília) ----
+  const mes = hoje.slice(0, 7);
+  const doMes = (iso: string) => dataEmBrasilia(iso).slice(0, 7) === mes;
+  const vendasMes = vendas.filter((v) => doMes(v.criadaEm));
+  const vendidoMes = vendasMes.reduce((s, v) => s + calcularTotalVenda(v), 0);
+  const recebidoNoMes = (vs: Venda[]) =>
+    vs.filter((v) => doMes(v.criadaEm)).reduce((s, v) => s + v.entrada, 0) +
+    vs.flatMap((v) => v.parcelas.flatMap((p) => p.pagamentos)).filter((p) => doMes(p.recebidoEm)).reduce((s, p) => s + p.valor, 0);
+  const recebidoMes = recebidoNoMes(vendas);
+  const clientesAtrasados = new Set(atrasadas.map((l) => l.cliente.id)).size;
+  const equipe = usuarios
+    .filter((u) => u.perfil === 'Vendedor' && u.ativo)
+    .map((u) => {
+      const dele = vendas.filter((v) => v.vendedorId === u.id);
+      return {
+        vendedor: u,
+        recebido: recebidoNoMes(dele),
+        vendido: dele.filter((v) => doMes(v.criadaEm)).reduce((s, v) => s + calcularTotalVenda(v), 0),
+        atrasado: atrasadas.filter((l) => l.venda.vendedorId === u.id).reduce((s, l) => s + l.saldo, 0),
+      };
+    })
+    .sort((a, b) => b.recebido - a.recebido);
+  const maiorRecebido = Math.max(1, ...equipe.map((e) => e.recebido));
+
   // Mais urgente primeiro: mais dias de atraso, depois hoje, depois os próximos vencimentos.
   const urgencia = (l: LinhaCobranca) => (l.saldo <= 0 ? 1e6 : l.atrasada ? -l.diasAtraso : l.diasParaVencer);
   const linhasVisiveis = linhas
@@ -196,6 +231,7 @@ export const OwnerDashboard: React.FC<OwnerDashboardProps> = ({
     .sort((a, b) => urgencia(a) - urgencia(b));
 
   const abas: { id: Aba; label: string; icon: typeof Receipt; alerta?: number }[] = [
+    { id: 'inicio', label: 'Visão geral', icon: LayoutGrid },
     { id: 'cobrancas', label: 'Cobranças', icon: Receipt, alerta: atrasadas.length },
     { id: 'produtos', label: 'Produtos', icon: Package, alerta: produtosParaRepor.length },
     { id: 'vendedores', label: 'Vendedores', icon: Users },
@@ -210,26 +246,82 @@ export const OwnerDashboard: React.FC<OwnerDashboardProps> = ({
     { id: 'todas', label: 'Todas' },
   ];
 
-  return (
-    <div className="min-h-screen bg-slate-50">
-      {/* Cabeçalho: onde estou e que dia é hoje */}
-      <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-4 sm:px-6">
-          <div className="min-w-0">
-            <p className="text-xs font-semibold uppercase tracking-wide text-emerald-700">Painel do dono</p>
-            <h1 className="truncate text-lg font-bold text-slate-900 sm:text-xl">{loja.nome}</h1>
-          </div>
-          <div className="flex items-center gap-4">
-            <p className="hidden items-center gap-2 text-sm text-slate-600 sm:inline-flex">
-              <CalendarDays className="h-4 w-4 text-slate-500" />
-              <span className="first-letter:uppercase">{dataPorExtenso(hoje)}</span>
-            </p>
-            <BotaoSair nome={usuarioNome} onSair={onSair} />
-          </div>
-        </div>
+  const abaAtual = abas.find((a) => a.id === aba)!;
+  const irPara = (a: Aba, f?: Filtro) => {
+    setAba(a);
+    if (f) setFiltro(f);
+    window.scrollTo({ top: 0 });
+  };
 
-        <nav className="mx-auto max-w-6xl px-2 sm:px-4" aria-label="Seções do painel">
-          <div className="sem-barra flex gap-1 overflow-x-auto">
+  return (
+    <div className="min-h-screen bg-slate-50 md:flex">
+      {/* Barra lateral (computador) */}
+      <aside className="sticky top-0 hidden h-screen w-20 shrink-0 flex-col items-center border-r border-slate-200 bg-white py-5 md:flex">
+        <span className="mb-6 flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-600 text-white" title="RotaCred">
+          <MapPinned className="h-5 w-5" />
+        </span>
+        <nav className="flex flex-col gap-1.5" aria-label="Seções do painel">
+          {abas.map((a) => {
+            const Icon = a.icon;
+            const ativa = aba === a.id;
+            return (
+              <button
+                key={a.id}
+                type="button"
+                onClick={() => irPara(a.id)}
+                title={a.label}
+                aria-label={a.label}
+                aria-current={ativa ? 'page' : undefined}
+                className={`btn-tactile relative flex h-11 w-11 items-center justify-center rounded-xl transition-colors ${
+                  ativa ? 'bg-emerald-50 text-emerald-700' : 'text-slate-500 hover:bg-slate-100 hover:text-slate-900'
+                }`}
+              >
+                <Icon className="h-5 w-5" />
+                {!!a.alerta && (
+                  <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-bold text-white tabular-nums">
+                    {a.alerta}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </nav>
+      </aside>
+
+      <div className="min-w-0 flex-1">
+        <header className="border-b border-slate-200 bg-white">
+          <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3.5 sm:px-6">
+            <p className="min-w-0 truncate text-sm text-slate-600">
+              <span>{loja.nome}</span>
+              <span className="hidden sm:inline">
+                {' '}/ <span className="font-semibold text-slate-900">{abaAtual.label}</span>
+              </span>
+            </p>
+            <div className="flex items-center gap-3">
+              <p className="hidden items-center gap-2 text-sm text-slate-600 lg:inline-flex">
+                <CalendarDays className="h-4 w-4 text-slate-500" />
+                <span className="first-letter:uppercase">{dataPorExtenso(hoje)}</span>
+              </p>
+              <button
+                type="button"
+                onClick={() => irPara('cobrancas', 'atrasadas')}
+                aria-label={atrasadas.length ? `${plural(atrasadas.length, 'parcela atrasada', 'parcelas atrasadas')}` : 'Nenhuma parcela atrasada'}
+                title={atrasadas.length ? `${plural(atrasadas.length, 'parcela atrasada', 'parcelas atrasadas')}` : 'Nenhuma parcela atrasada'}
+                className="btn-tactile relative rounded-lg border border-slate-200 p-2 text-slate-600 hover:bg-slate-50"
+              >
+                <Bell className="h-4 w-4" />
+                {atrasadas.length > 0 && (
+                  <span className="absolute -right-1.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-bold text-white tabular-nums">
+                    {atrasadas.length}
+                  </span>
+                )}
+              </button>
+              <BotaoSair nome={usuarioNome} onSair={onSair} />
+            </div>
+          </div>
+
+          {/* Abas (celular) */}
+          <nav className="sem-barra flex gap-1 overflow-x-auto px-2 md:hidden" aria-label="Seções do painel">
             {abas.map((a) => {
               const Icon = a.icon;
               const ativa = aba === a.id;
@@ -237,28 +329,25 @@ export const OwnerDashboard: React.FC<OwnerDashboardProps> = ({
                 <button
                   key={a.id}
                   type="button"
-                  onClick={() => setAba(a.id)}
+                  onClick={() => irPara(a.id)}
                   aria-current={ativa ? 'page' : undefined}
-                  className={`relative inline-flex shrink-0 items-center gap-2 px-3 py-3 text-sm font-semibold transition-colors sm:px-4 ${
-                    ativa ? 'text-emerald-700' : 'text-slate-600 hover:text-slate-900'
+                  className={`relative inline-flex shrink-0 items-center gap-2 px-3 py-3 text-sm font-semibold ${
+                    ativa ? 'text-emerald-700' : 'text-slate-600'
                   }`}
                 >
                   <Icon className="h-4 w-4" />
                   {a.label}
                   {!!a.alerta && (
-                    <span className="rounded-full bg-red-100 px-1.5 text-xs font-bold text-red-700 tabular-nums">
-                      {a.alerta}
-                    </span>
+                    <span className="rounded-full bg-red-100 px-1.5 text-xs font-bold text-red-700 tabular-nums">{a.alerta}</span>
                   )}
                   {ativa && <span className="absolute inset-x-2 -bottom-px h-0.5 rounded-full bg-emerald-600" />}
                 </button>
               );
             })}
-          </div>
-        </nav>
-      </header>
+          </nav>
+        </header>
 
-      <main className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6">
+        <main className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6">
         {/* Aviso de plano bloqueado (RN-04 / RN-05) */}
         {!lojaPodeCriarVendas(loja) && (
           <div className="flex flex-col gap-3 rounded-xl border border-red-200 bg-red-50 p-4 sm:flex-row sm:items-center sm:justify-between">
@@ -279,6 +368,209 @@ export const OwnerDashboard: React.FC<OwnerDashboardProps> = ({
               Ver plano
             </button>
           </div>
+        )}
+
+        {/* ===================== VISÃO GERAL ===================== */}
+        {aba === 'inicio' && (
+          <section className="animate-emil-enter space-y-6">
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+              <div>
+                <h1 className="text-2xl font-bold text-slate-900 sm:text-3xl">
+                  {saudacao()}, {usuarioNome.split(' ')[0]}
+                </h1>
+                <p className="mt-1 text-slate-600">Aqui está o resumo da sua loja hoje.</p>
+              </div>
+              {lojaPodeCriarVendas(loja) && (
+                <button
+                  type="button"
+                  onClick={() => setNovaVenda(true)}
+                  className="btn-tactile inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 py-3 text-sm font-semibold text-white shadow-sm hover:bg-emerald-700"
+                >
+                  <Plus className="h-4 w-4" /> Nova venda
+                </button>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+              <Indicador
+                titulo="Recebido este mês"
+                valor={formatarMoeda(recebidoMes)}
+                detalhe="Entradas e parcelas pagas"
+                icon={Wallet}
+                tom="verde"
+                onClick={() => irPara('cobrancas', 'pagas')}
+              />
+              <Indicador
+                titulo="A receber"
+                valor={formatarMoeda(totalAReceber)}
+                detalhe={`Em ${plural(aReceber.length, 'parcela aberta', 'parcelas abertas')}`}
+                icon={Receipt}
+                tom="neutro"
+                onClick={() => irPara('cobrancas', 'receber')}
+              />
+              <Indicador
+                titulo="Em atraso"
+                valor={formatarMoeda(totalAtrasado)}
+                detalhe={
+                  clientesAtrasados
+                    ? `${plural(clientesAtrasados, 'cliente precisa', 'clientes precisam')} de atenção`
+                    : 'Ninguém atrasado'
+                }
+                icon={AlertTriangle}
+                tom="vermelho"
+                alerta={clientesAtrasados > 0}
+                onClick={() => irPara('cobrancas', 'atrasadas')}
+              />
+              <Indicador
+                titulo="Vendas do mês"
+                valor={formatarMoeda(vendidoMes)}
+                detalhe={plural(vendasMes.length, 'venda realizada', 'vendas realizadas')}
+                icon={ShoppingBag}
+                tom="ambar"
+                onClick={() => irPara('cobrancas', 'todas')}
+              />
+            </div>
+
+            {/* Cobranças para acompanhar */}
+            <div className="rounded-2xl border border-slate-200 bg-white">
+              <div className="flex items-start justify-between gap-3 p-5 pb-3">
+                <div>
+                  <h2 className="text-base font-bold text-slate-900">Cobranças para acompanhar</h2>
+                  <p className="text-sm text-slate-600">Prioridade por vencimento e tempo de atraso</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => irPara('cobrancas')}
+                  className="inline-flex shrink-0 items-center gap-1 text-sm font-semibold text-emerald-700 hover:underline"
+                >
+                  Ver todas <ArrowRight className="h-4 w-4" />
+                </button>
+              </div>
+              <div className="sem-barra flex gap-1.5 overflow-x-auto px-5 pb-3">
+                {filtros
+                  .filter((f) => f.id !== 'todas')
+                  .map((f) => (
+                    <button
+                      key={f.id}
+                      type="button"
+                      onClick={() => setFiltro(f.id)}
+                      className={`btn-tactile inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-semibold ${
+                        filtro === f.id ? 'border border-slate-300 bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:bg-slate-100'
+                      }`}
+                    >
+                      {f.id === 'receber' ? 'Em aberto' : f.label}
+                      {!!f.qtd && (
+                        <span
+                          className={`rounded-md px-1.5 text-xs font-bold tabular-nums ${
+                            f.id === 'atrasadas' ? 'bg-red-100 text-red-700' : 'bg-slate-100 text-slate-700'
+                          }`}
+                        >
+                          {f.qtd}
+                        </span>
+                      )}
+                    </button>
+                  ))}
+              </div>
+              <div className="border-t border-slate-200 px-5 py-3">
+                <div className="relative">
+                  <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                  <input
+                    type="search"
+                    value={busca}
+                    onChange={(e) => setBusca(e.target.value)}
+                    placeholder="Buscar cliente ou bairro"
+                    className="w-full rounded-lg border border-slate-300 bg-white py-2 pl-9 pr-3 text-sm placeholder:text-slate-500 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20"
+                  />
+                </div>
+              </div>
+              <div className="border-t border-slate-200">
+                <TabelaCobrancas linhas={linhasVisiveis.slice(0, 6)} onAbrirPagamento={onAbrirPagamento} />
+              </div>
+              {linhasVisiveis.length > 6 && (
+                <button
+                  type="button"
+                  onClick={() => irPara('cobrancas')}
+                  className="w-full border-t border-slate-200 py-3 text-sm font-semibold text-emerald-700 hover:bg-slate-50"
+                >
+                  Ver as outras {linhasVisiveis.length - 6}
+                </button>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+              {/* Estoque baixo (RN-12) */}
+              {produtosParaRepor.length > 0 ? (
+                <div className="rounded-2xl border border-red-200 bg-red-50/60 p-5">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex items-center gap-2">
+                      <AlertTriangle className="h-5 w-5 text-red-600" />
+                      <h2 className="font-bold text-slate-900">Estoque para repor</h2>
+                    </div>
+                    <button type="button" onClick={() => irPara('produtos')} className="text-sm font-semibold text-emerald-700 hover:underline">
+                      Ver produtos
+                    </button>
+                  </div>
+                  <ul className="mt-3 divide-y divide-red-100">
+                    {produtosParaRepor.slice(0, 5).map((p) => (
+                      <li key={p.id} className="flex items-center justify-between gap-3 py-2 text-sm">
+                        <span className="truncate text-slate-800">{p.nome}</span>
+                        <span className="shrink-0 font-semibold text-red-700 tabular-nums">
+                          {p.estoque < 0 ? `faltam ${-p.estoque}` : 'acabou'}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : (
+                <div className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white p-5">
+                  <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
+                    <Package className="h-[18px] w-[18px]" />
+                  </span>
+                  <div>
+                    <h2 className="font-bold text-slate-900">Estoque em dia</h2>
+                    <p className="text-sm text-slate-600">Nenhum produto ativo zerado.</p>
+                  </div>
+                </div>
+              )}
+
+              {/* Desempenho da equipe no mês */}
+              <div className="rounded-2xl border border-slate-200 bg-white p-5">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <h2 className="font-bold text-slate-900">Equipe este mês</h2>
+                    <p className="text-sm text-slate-600">Quanto cada vendedor recebeu</p>
+                  </div>
+                  <button type="button" onClick={() => irPara('vendedores')} className="text-sm font-semibold text-emerald-700 hover:underline">
+                    Ver equipe
+                  </button>
+                </div>
+                {equipe.length === 0 ? (
+                  <p className="mt-4 text-sm text-slate-600">Cadastre vendedores na aba Vendedores.</p>
+                ) : (
+                  <ul className="mt-4 space-y-3">
+                    {equipe.slice(0, 5).map((e) => (
+                      <li key={e.vendedor.id}>
+                        <div className="flex items-baseline justify-between gap-3 text-sm">
+                          <span className="flex min-w-0 items-center gap-2">
+                            <Iniciais nome={e.vendedor.nome} />
+                            <span className="truncate font-medium text-slate-900">{e.vendedor.nome}</span>
+                          </span>
+                          <span className="shrink-0 font-semibold text-slate-900 tabular-nums">{formatarMoeda(e.recebido)}</span>
+                        </div>
+                        <div className="ml-11 mt-1.5 h-1.5 overflow-hidden rounded-full bg-slate-100">
+                          <div className="h-full rounded-full bg-emerald-500" style={{ width: `${(e.recebido / maiorRecebido) * 100}%` }} />
+                        </div>
+                        <p className="ml-11 mt-1 text-xs text-slate-600 tabular-nums">
+                          Vendeu {formatarMoeda(e.vendido)}
+                          {e.atrasado > 0 && <span className="text-red-700"> · {formatarMoeda(e.atrasado)} em atraso</span>}
+                        </p>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </div>
+          </section>
         )}
 
         {/* ===================== COBRANÇAS ===================== */}
@@ -356,94 +648,7 @@ export const OwnerDashboard: React.FC<OwnerDashboardProps> = ({
                 ))}
               </div>
 
-              {linhasVisiveis.length === 0 ? (
-                <div className="px-4 py-12 text-center">
-                  <CheckCircle2 className="mx-auto h-8 w-8 text-emerald-500" />
-                  <p className="mt-2 font-semibold text-slate-900">Nada por aqui</p>
-                  <p className="text-sm text-slate-600">Nenhuma parcela neste filtro.</p>
-                </div>
-              ) : (
-                <>
-                  {/* Computador: tabela */}
-                  <table className="hidden w-full text-left md:table">
-                    <thead>
-                      <tr className="border-b border-slate-200 text-xs font-semibold text-slate-600">
-                        <th className="px-4 py-3">Cliente</th>
-                        <th className="px-4 py-3">Parcela</th>
-                        <th className="px-4 py-3">Situação</th>
-                        <th className="px-4 py-3 text-right">Falta pagar</th>
-                        <th className="px-4 py-3" />
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {linhasVisiveis.map((l) => (
-                        <tr key={l.parcela.id} className="align-middle hover:bg-slate-50">
-                          <td className="px-4 py-3.5">
-                            <p className="font-semibold text-slate-900">{l.cliente.nome}</p>
-                            <p className="text-sm text-slate-600">
-                              {l.cliente.bairro ?? l.cliente.endereco} · vendedor {l.vendedor?.nome.split(' ')[0]}
-                            </p>
-                          </td>
-                          <td className="px-4 py-3.5 text-sm text-slate-700">
-                            <p className="font-medium tabular-nums">
-                              {l.parcela.numero} de {l.venda.parcelas.length}
-                            </p>
-                            <p className="text-slate-600 tabular-nums">vence {formatarDataCurta(l.parcela.vencimento)}</p>
-                          </td>
-                          <td className="px-4 py-3.5">
-                            <SituacaoParcela l={l} />
-                          </td>
-                          <td className="px-4 py-3.5 text-right">
-                            <span className="text-base font-bold text-slate-900 tabular-nums">
-                              {formatarMoeda(l.saldo)}
-                            </span>
-                            {l.saldo > 0 && l.saldo !== l.parcela.valor && (
-                              <p className="text-xs text-slate-500 tabular-nums">de {formatarMoeda(l.parcela.valor)}</p>
-                            )}
-                          </td>
-                          <td className="px-4 py-3.5 text-right">
-                            {l.saldo > 0 && (
-                              <button
-                                type="button"
-                                onClick={() => onAbrirPagamento(l.parcela, l.venda, l.cliente)}
-                                className="btn-tactile rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700"
-                              >
-                                Receber
-                              </button>
-                            )}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-
-                  {/* Celular: cartões */}
-                  <ul className="divide-y divide-slate-100 md:hidden">
-                    {linhasVisiveis.map((l) => (
-                      <li key={l.parcela.id}>
-                        <button
-                          type="button"
-                          disabled={l.saldo <= 0}
-                          onClick={() => onAbrirPagamento(l.parcela, l.venda, l.cliente)}
-                          className="flex w-full items-center gap-3 px-4 py-3.5 text-left enabled:active:bg-slate-50"
-                        >
-                          <div className="min-w-0 flex-1 space-y-1.5">
-                            <div className="flex items-baseline justify-between gap-3">
-                              <p className="truncate font-semibold text-slate-900">{l.cliente.nome}</p>
-                              <p className="shrink-0 font-bold text-slate-900 tabular-nums">{formatarMoeda(l.saldo)}</p>
-                            </div>
-                            <p className="text-sm text-slate-600">
-                              Parcela {l.parcela.numero} de {l.venda.parcelas.length} · {l.cliente.bairro ?? l.cliente.endereco}
-                            </p>
-                            <SituacaoParcela l={l} />
-                          </div>
-                          {l.saldo > 0 && <ChevronRight className="h-5 w-5 shrink-0 text-slate-400" />}
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                </>
-              )}
+              <TabelaCobrancas linhas={linhasVisiveis} onAbrirPagamento={onAbrirPagamento} />
             </div>
           </section>
         )}
@@ -615,7 +820,12 @@ export const OwnerDashboard: React.FC<OwnerDashboardProps> = ({
             </div>
           </section>
         )}
-      </main>
+        </main>
+      </div>
+
+      {novaVenda && (
+        <NovaVenda loja={loja} clientes={clientes} produtos={produtos} hoje={hoje} onCriar={onCriarVenda} onFechar={() => setNovaVenda(false)} />
+      )}
     </div>
   );
 };
@@ -662,6 +872,144 @@ function FormVendedor({ onCriar }: { onCriar: OwnerDashboardProps['onCriarVended
         <Plus className="h-4 w-4" /> {enviando ? 'Cadastrando…' : 'Cadastrar vendedor'}
       </button>
     </form>
+  );
+}
+
+/** Lista de parcelas: tabela no computador, cartões no celular. */
+function TabelaCobrancas({ linhas, onAbrirPagamento }: { linhas: LinhaCobranca[]; onAbrirPagamento: OwnerDashboardProps['onAbrirPagamento'] }) {
+  return linhas.length === 0 ? (
+                <div className="px-4 py-12 text-center">
+                  <CheckCircle2 className="mx-auto h-8 w-8 text-emerald-500" />
+                  <p className="mt-2 font-semibold text-slate-900">Nada por aqui</p>
+                  <p className="text-sm text-slate-600">Nenhuma parcela neste filtro.</p>
+                </div>
+              ) : (
+                <>
+                  {/* Computador: tabela */}
+                  <table className="hidden w-full text-left md:table">
+                    <thead>
+                      <tr className="border-b border-slate-200 text-xs font-semibold text-slate-600">
+                        <th className="px-4 py-3">Cliente</th>
+                        <th className="px-4 py-3">Parcela</th>
+                        <th className="px-4 py-3">Situação</th>
+                        <th className="px-4 py-3 text-right">Falta pagar</th>
+                        <th className="px-4 py-3" />
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {linhas.map((l) => (
+                        <tr key={l.parcela.id} className="align-middle hover:bg-slate-50">
+                          <td className="px-4 py-3.5">
+                            <div className="flex items-center gap-3">
+                              <Iniciais nome={l.cliente.nome} />
+                              <div className="min-w-0">
+                                <p className="font-semibold text-slate-900">{l.cliente.nome}</p>
+                                <p className="text-sm text-slate-600">
+                                  {l.cliente.bairro ?? l.cliente.endereco} · {l.vendedor?.nome.split(' ')[0]}
+                                </p>
+                              </div>
+                            </div>
+                          </td>
+                          <td className="px-4 py-3.5 text-sm text-slate-700">
+                            <p className="font-medium tabular-nums">
+                              {l.parcela.numero} de {l.venda.parcelas.length}
+                            </p>
+                            <p className="text-slate-600 tabular-nums">vence {formatarDataCurta(l.parcela.vencimento)}</p>
+                          </td>
+                          <td className="px-4 py-3.5">
+                            <SituacaoParcela l={l} />
+                          </td>
+                          <td className="px-4 py-3.5 text-right">
+                            <span className="text-base font-bold text-slate-900 tabular-nums">
+                              {formatarMoeda(l.saldo)}
+                            </span>
+                            {l.saldo > 0 && l.saldo !== l.parcela.valor && (
+                              <p className="text-xs text-slate-500 tabular-nums">de {formatarMoeda(l.parcela.valor)}</p>
+                            )}
+                          </td>
+                          <td className="px-4 py-3.5 text-right">
+                            {l.saldo > 0 && (
+                              <button
+                                type="button"
+                                onClick={() => onAbrirPagamento(l.parcela, l.venda, l.cliente)}
+                                className="btn-tactile rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700"
+                              >
+                                Receber
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+
+                  {/* Celular: cartões */}
+                  <ul className="divide-y divide-slate-100 md:hidden">
+                    {linhas.map((l) => (
+                      <li key={l.parcela.id}>
+                        <button
+                          type="button"
+                          disabled={l.saldo <= 0}
+                          onClick={() => onAbrirPagamento(l.parcela, l.venda, l.cliente)}
+                          className="flex w-full items-center gap-3 px-4 py-3.5 text-left enabled:active:bg-slate-50"
+                        >
+                          <Iniciais nome={l.cliente.nome} />
+                          <div className="min-w-0 flex-1 space-y-1.5">
+                            <div className="flex items-baseline justify-between gap-3">
+                              <p className="truncate font-semibold text-slate-900">{l.cliente.nome}</p>
+                              <p className="shrink-0 font-bold text-slate-900 tabular-nums">{formatarMoeda(l.saldo)}</p>
+                            </div>
+                            <p className="text-sm text-slate-600">
+                              Parcela {l.parcela.numero} de {l.venda.parcelas.length} · {l.cliente.bairro ?? l.cliente.endereco}
+                            </p>
+                            <SituacaoParcela l={l} />
+                          </div>
+                          {l.saldo > 0 && <ChevronRight className="h-5 w-5 shrink-0 text-slate-400" />}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              );
+}
+
+/** Bolinha com as iniciais do cliente. */
+function Iniciais({ nome }: { nome: string }) {
+  const partes = nome.trim().split(/\s+/);
+  const letras = (partes[0]?.[0] ?? '') + (partes.length > 1 ? partes[partes.length - 1][0] : '');
+  return (
+    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-xs font-bold uppercase text-emerald-700" aria-hidden="true">
+      {letras}
+    </span>
+  );
+}
+
+/** Cartão de número do mês, como no topo da visão geral. */
+function Indicador(props: {
+  titulo: string;
+  valor: string;
+  detalhe: string;
+  icon: typeof Clock;
+  tom: keyof typeof TONS;
+  alerta?: boolean;
+  onClick: () => void;
+}) {
+  const Icon = props.icon;
+  return (
+    <button
+      type="button"
+      onClick={props.onClick}
+      className="btn-tactile flex flex-col rounded-2xl border border-slate-200 bg-white p-5 text-left transition-shadow hover:border-slate-300 hover:shadow-sm"
+    >
+      <div className="flex items-start justify-between gap-3">
+        <span className="text-sm font-medium text-slate-600">{props.titulo}</span>
+        <span className={`inline-flex h-9 w-9 items-center justify-center rounded-xl ${TONS[props.tom].icone}`}>
+          <Icon className="h-[18px] w-[18px]" />
+        </span>
+      </div>
+      <p className="mt-3 text-2xl font-bold text-slate-900 tabular-nums sm:text-[1.7rem]">{props.valor}</p>
+      <p className={`mt-1 text-sm ${props.alerta ? 'font-medium text-red-700' : 'text-slate-600'}`}>{props.detalhe}</p>
+    </button>
   );
 }
 
