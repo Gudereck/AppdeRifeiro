@@ -4,6 +4,8 @@ Backend (.NET 10, EF Core, PostgreSQL) do sistema para lojas que vendem de porta
 As regras de negócio (RN-xx) estão no doc "Regras de negócio: Sistema de Vendas e Cobrança";
 o código e os testes citam esses códigos.
 
+Deploy na VPS (Docker): [deploy/README.md](deploy/README.md).
+
 A modelagem do banco (normalizada até a 3ª forma normal, com diagrama) está em [docs/modelagem-banco.md](docs/modelagem-banco.md).
 
 ## Estrutura
@@ -14,6 +16,7 @@ A modelagem do banco (normalizada até a 3ª forma normal, com diagrama) está e
 | `src/Cobranca.Infrastructure` | `CobrancaDbContext`, filtro global por loja (RN-02), migrations |
 | `src/Cobranca.Api` | API ASP.NET Core |
 | `tests/Cobranca.Domain.Tests` | Testes xUnit das regras |
+| `tests/Cobranca.Api.Tests` | Testes de integração da API e da migration, num PostgreSQL de verdade |
 
 ## Rodar
 
@@ -31,9 +34,45 @@ dotnet run --project src/Cobranca.Api
 dotnet test
 ```
 
+Em desenvolvimento, com o banco vazio, a API cria uma loja de demonstração.
+Logins: `dono@demo.com` e `vendedor@demo.com`, senha `demo1234`. A documentação OpenAPI fica em `/openapi/v1.json`.
+
+Os testes de integração criam um banco temporário no mesmo PostgreSQL do `.env` (ou em `ConnectionStrings__CobrancaTestes`)
+e o apagam no fim. Sem conexão configurada, eles são pulados.
+
+## API
+
+Todas as rotas, menos `/auth/login` e `/saude`, pedem o token do login no header `Authorization: Bearer <token>`.
+A loja vem do token (RN-02). Erros de regra voltam como 422 com o código no campo `regra` (ex.: `"regra": "RN-04"`).
+
+| Rota | Quem | O que faz |
+|---|---|---|
+| `POST /auth/login` | todos | E-mail e senha → token. Recusa usuário desativado (RN-07) e loja cancelada (RN-05) |
+| `GET /eu` | todos | Usuário logado e situação da loja (se pode vender, RN-04) |
+| `GET /produtos` | dono e vendedor | Catálogo com estoque disponível, avariado e alerta de reposição (RN-12). Filtros: `busca`, `categoriaId`, `somenteComEstoque`. O vendedor só vê os ativos |
+| `GET /produtos/{id}`, `GET /categorias` | dono e vendedor | Consulta |
+| `POST /produtos`, `PUT /produtos/{id}`, `POST /categorias` | dono | Cadastro e preço |
+| `POST /produtos/{id}/desativar` e `/reativar` | dono | RN-13 |
+| `POST /produtos/{id}/entradas`, `/contagem`, `/avarias` | dono | Entrada de mercadoria, contagem física (lança a diferença) e avaria (RN-48) |
+| `GET /produtos/{id}/movimentos` | dono | Histórico do estoque |
+| `GET /clientes`, `GET /clientes/{id}`, `POST /clientes`, `PUT /clientes/{id}` | dono e vendedor | O vendedor só vê e cadastra os dele (RN-16) |
+| `POST /clientes/{id}/transferir` | dono | Troca o vendedor do cliente |
+| `POST /vendas/simulacao` | dono e vendedor | Total, parcelas e avisos de estoque, sem gravar |
+| `POST /vendas` | dono e vendedor | Abre a venda: grava itens, parcelas e a saída do estoque juntos (RN-11). Sem estoque, passa com aviso (RN-12) |
+| `GET /vendas`, `GET /vendas/{id}` | dono e vendedor | Com parcelas, pagamentos e situação calculada |
+| `GET /cobrancas?ate=AAAA-MM-DD` | dono e vendedor | Parcelas em aberto até a data (padrão: hoje), das mais atrasadas primeiro |
+| `POST /parcelas/{id}/pagamentos` | dono e vendedor | Pagamento total ou parcial (RN-25, RN-26) |
+| `GET /usuarios`, `POST /usuarios`, `PUT /usuarios/{id}/expediente`, `POST /usuarios/{id}/desativar` e `/reativar` | dono | Equipe |
+| `PUT /loja/configuracoes` | dono | Multa, juros (RN-29 a RN-31) e minutos por visita (RN-36) |
+
+Cliente, venda e pagamento aceitam um `id` gerado no celular (RN-40). Reenviar o mesmo `id` devolve o registro já gravado
+em vez de duplicar, para a sincronização poder repetir o envio sem medo.
+
 ## Provisório
 
-- A loja atual vem do header `X-Loja-Id` até o login existir.
+- Ainda não há rotas do administrador (lojas, planos, mensalidades), de trocas e devoluções (seção 9) nem de rota (seção 7).
+  Até lá, lojas novas só entram pelo banco ou pelos dados de demonstração.
+- O token vale 12 horas; desativar um vendedor só barra o próximo login.
 - Pagamento acima do saldo é recusado (dúvida em aberto "Pagamento a mais").
 - Máximo de 12 parcelas (suposição das dúvidas em aberto).
 - App do vendedor (offline): tecnologia ainda não escolhida.

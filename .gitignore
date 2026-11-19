@@ -482,3 +482,9 @@ $RECYCLE.BIN/
 
 # Vim temporary swap files
 *.swp
+
+# Deploy na VPS
+deploy/.env
+deploy/backups/
+src/Cobranca.Web/dist/
+*.tsbuildinfo

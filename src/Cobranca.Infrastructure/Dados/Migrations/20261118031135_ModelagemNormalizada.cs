@@ -11,6 +11,8 @@ namespace Cobranca.Infrastructure.Dados.Migrations
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
+            migrationBuilder.Sql(Guardar);
+
             migrationBuilder.DropForeignKey(
                 name: "FK_Clientes_Usuarios_VendedorId",
                 table: "Clientes");
@@ -896,7 +898,8 @@ namespace Cobranca.Infrastructure.Dados.Migrations
                 name: "IX_Lojas_Documento",
                 table: "Lojas",
                 column: "Documento",
-                unique: true);
+                unique: true,
+                filter: "\"Documento\" <> ''");
 
             migrationBuilder.AddCheckConstraint(
                 name: "CK_Lojas_Juros",
@@ -1161,6 +1164,8 @@ namespace Cobranca.Infrastructure.Dados.Migrations
                 principalTable: "Usuarios",
                 principalColumns: new[] { "LojaId", "Id" },
                 onDelete: ReferentialAction.Restrict);
+
+            migrationBuilder.Sql(Converter);
         }
 
         /// <inheritdoc />

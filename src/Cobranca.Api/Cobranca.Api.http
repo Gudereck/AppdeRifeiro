@@ -1,6 +1,48 @@
-@Cobranca.Api_HostAddress = http://localhost:5275
+@api = http://localhost:5275
 
-GET {{Cobranca.Api_HostAddress}}/weatherforecast/
-Accept: application/json
+### Login (dados de demonstração). Copie o "token" da resposta para a variável abaixo.
+POST {{api}}/auth/login
+Content-Type: application/json
+
+{ "email": "vendedor@demo.com", "senha": "demo1234" }
 
 ###
+@token = cole_o_token_aqui
+
+### Estoque da loja (o vendedor também vê)
+GET {{api}}/produtos
+Authorization: Bearer {{token}}
+
+### Meus clientes
+GET {{api}}/clientes
+Authorization: Bearer {{token}}
+
+### Simular uma venda (não grava)
+POST {{api}}/vendas/simulacao
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "clienteId": "id-do-cliente",
+  "itens": [ { "produtoId": "id-do-produto", "quantidade": 1 } ],
+  "entrada": 0,
+  "frequencia": "Mensal",
+  "quantidadeParcelas": 3
+}
+
+### Abrir a venda
+POST {{api}}/vendas
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "clienteId": "id-do-cliente",
+  "itens": [ { "produtoId": "id-do-produto", "quantidade": 1 } ],
+  "entrada": 0,
+  "frequencia": "Mensal",
+  "quantidadeParcelas": 3
+}
+
+### Cobranças de hoje
+GET {{api}}/cobrancas
+Authorization: Bearer {{token}}

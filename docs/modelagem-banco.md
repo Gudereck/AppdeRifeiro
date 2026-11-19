@@ -27,6 +27,28 @@ Cada uma tem motivo e uma trava no banco que impede que fique inconsistente.
 4. **`Cidade` e `UF` junto do `Cep`**. Em teoria o CEP determina a cidade, mas o CEP é opcional e não temos uma tabela de CEPs. Quando tiver, isso pode ser revisto.
 5. **`ParadaRota.ChegadaPrevista` e `Rota.DistanciaKm`**. São o resultado do cálculo da rota naquele dia (RN-39), guardados como foram gerados.
 
+## Migração dos dados do modelo anterior
+
+A migration `ModelagemNormalizada` converte o que já estava gravado, em vez de apagar as colunas antigas
+(o SQL fica em `Migrations/20261118031135_ModelagemNormalizada.Dados.cs` e há um teste em `tests/Cobranca.Api.Tests/MigracaoTests.cs`):
+
+| Antes | Depois |
+|---|---|
+| `Produtos.Estoque` e `QuantidadeAvariada` | Um movimento `Ajuste` por local (Disponivel / Avariado) com o saldo antigo |
+| `Clientes.Endereco` (texto único) | Vai inteiro para `Logradouro`, com `Numero` = `S/N`; o dono completa bairro e número depois |
+| `Parcelas.ValorPago` maior que a soma dos pagamentos | A diferença vira um pagamento, para o saldo não mudar |
+| `Pagamentos.FotoNotinhaUrl` | Copiada para `FotoReciboUrl` |
+| `Vendas.Status` = Devolvida | Uma devolução (`Ocorrencias`) por item, de onde a situação passa a ser calculada |
+| `Lojas.StatusAssinatura` | Uma assinatura no plano provisório "Migrado (definir plano)", que reproduz a situação: em teste por 30 dias, ativa, atrasada (com uma mensalidade vencida de valor 0) ou cancelada |
+| Datas de sincronização (`CriadoEm`, `AtualizadoEm`) | Hoje (vendas e pagamentos usam a data original) |
+
+Antes de converter, ela confere o que não dá para corrigir sozinho (o mesmo produto em dois itens da venda,
+parcela com número repetido ou fora de 1 a 12, valores zerados ou negativos) e para com uma mensagem clara.
+Latitude sem longitude (ou o contrário) é limpa. Lojas antigas ficam sem documento (`''`): o índice único de
+`Documento` ignora vazios, para elas não colidirem.
+
+O `Down` volta a estrutura, mas não os dados convertidos (estoque, endereço etc. voltam vazios).
+
 ## Tabelas
 
 Toda tabela de loja tem `Id uuid` (gerado no celular quando é criado offline, RN-40), `LojaId` e uma chave alternativa `(LojaId, Id)` que as filhas usam.
@@ -37,7 +59,7 @@ Tabelas que o celular altera têm `CriadoEm`, `AtualizadoEm` e uma versão de li
 | Tabela | Colunas principais | Restrições |
 |---|---|---|
 | `Planos` | Nome, ValorMensal, Ativo | ValorMensal ≥ 0 |
-| `Lojas` | NomeFantasia, Documento, Telefone, Cidade, UF, CriadaEm, MultaEJurosAtivos, PercentualMulta, PercentualJurosMensal, MinutosPorVisita | Documento único; multa 0–2% (RN-30); minutos > 0 |
+| `Lojas` | NomeFantasia, Documento, Telefone, Cidade, UF, CriadaEm, MultaEJurosAtivos, PercentualMulta, PercentualJurosMensal, MinutosPorVisita | Documento único quando preenchido; multa 0–2% (RN-30); minutos > 0 |
 | `Assinaturas` | LojaId, PlanoId, Inicio, FimTeste, DiaVencimento, CanceladaEm | Uma assinatura aberta por loja; dia 1–28 |
 | `Mensalidades` | AssinaturaId, Competencia, Vencimento, Valor, PagaEm | Única por (AssinaturaId, Competencia); valor ≥ 0 |
 | `Administradores` | Nome, Email, SenhaHash, Ativo | Email único |
