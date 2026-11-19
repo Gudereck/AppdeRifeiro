@@ -50,6 +50,7 @@ New repository secret**:
 | `VPS_USER` | `root` (ou o usuário do passo 2) |
 | `VPS_SSH_KEY` | conteúdo inteiro do arquivo `deploy_vps` (a chave **privada**, incluindo as linhas `-----BEGIN` e `-----END`) |
 | `VPS_PORT` | só se o SSH não estiver na porta 22 |
+| `VPS_KNOWN_HOSTS` | recomendado: a identidade da VPS, saída de `ssh-keyscan IP_DA_VPS` rodado no seu computador. Garante que o deploy só manda o código para a sua VPS |
 
 Depois disso, apague o `deploy_vps` do seu computador ou guarde-o num lugar seguro.
 
@@ -77,6 +78,11 @@ nano .env    # troque POSTGRES_PASSWORD; DOMINIO vazio = acesso pelo IP
 docker compose -f docker-compose.prod.yml up -d --build
 ```
 
+## HTTPS (importante)
+
+Sem domínio, o site funciona só em HTTP, e senha e sessão trafegam sem criptografia. As opções (domínio próprio ou
+o gratuito sslip.io) estão em [docs/seguranca.md](seguranca.md#https-o-ponto-que-falta).
+
 ## Colocar um domínio depois
 
 1. No painel do domínio, crie um registro **A** apontando para o IP da VPS.
@@ -91,6 +97,9 @@ DC="docker compose -p appderifeiro --env-file ../.env -f docker-compose.prod.yml
 
 $DC ps                 # estado dos containers
 $DC logs -f api        # logs da API (Ctrl+C para sair)
+
+# Resumo dos eventos de segurança (senhas erradas, bloqueios, acessos negados...)
+bash ~/appderifeiro/codigo/deploy/ver-seguranca.sh
 
 # Backup do banco
 $DC exec -T postgres sh -c 'pg_dump -U "$POSTGRES_USER" "$POSTGRES_DB"' > ~/backup-$(date +%F).sql

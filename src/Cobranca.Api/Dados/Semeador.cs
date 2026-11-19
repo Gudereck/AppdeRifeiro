@@ -1,5 +1,6 @@
 using Cobranca.Api.Autenticacao;
 using Cobranca.Api.Comum;
+using Cobranca.Api.Seguranca;
 using Cobranca.Domain;
 using Cobranca.Domain.Entidades;
 using Cobranca.Infrastructure.Dados;
@@ -24,8 +25,8 @@ public static class Semeador
         if (string.IsNullOrEmpty(email) || string.IsNullOrEmpty(senha)) return;
         if (await db.Administradores.AnyAsync(a => a.Email == email)) return;
 
-        if (senha.Length < Senhas.TamanhoMinimo)
-            throw new InvalidOperationException($"Admin__Senha precisa de pelo menos {Senhas.TamanhoMinimo} caracteres.");
+        if (senha.Length < ConferenciaDeAmbiente.TamanhoMinimoSenhaAdmin)
+            throw new InvalidOperationException($"Admin__Senha precisa de pelo menos {ConferenciaDeAmbiente.TamanhoMinimoSenhaAdmin} caracteres.");
 
         db.Administradores.Add(new Administrador(config["Admin:Nome"] ?? "Administrador", email, Senhas.Hash(senha)));
         await db.SaveChangesAsync();

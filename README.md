@@ -47,6 +47,10 @@ mandam esse token no header `Authorization: Bearer ...`, e a loja de cada consul
 - Com `SEMEAR_DEMO=true`, a API cria as lojas e contas de demonstração da tela de login (senha `123456`).
 - `Admin__Email` e `Admin__Senha` criam o administrador do sistema ao subir a API (só se ainda não existir).
 
+## Segurança
+
+Proteções, testes e pendências em [docs/seguranca.md](docs/seguranca.md).
+
 ## Deploy (VPS)
 
 Automático pelo GitHub Actions a cada push na `main`, depois de cadastrar os secrets da VPS.

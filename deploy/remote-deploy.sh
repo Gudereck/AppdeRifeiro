@@ -42,6 +42,7 @@ garantir Jwt__Chave "# Chave que assina os tokens de login.
 Jwt__Chave=$(openssl rand -hex 32)"
 garantir SEMEAR_DEMO "# Lojas e contas de demonstração (senha 123456). Troque para false antes de ter clientes de verdade.
 SEMEAR_DEMO=true"
+chmod 600 "$APP/.env" # só o dono do arquivo lê as senhas e a chave
 
 cd "$APP/codigo"
 echo ">> Subindo containers"

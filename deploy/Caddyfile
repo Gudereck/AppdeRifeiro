@@ -1,10 +1,43 @@
-# DOMINIO vem do .env. Com um domínio (ex.: app.minhaloja.com.br) o Caddy
-# emite o certificado HTTPS sozinho. Sem domínio (":80") serve só HTTP pelo IP.
+# DOMINIO vem do .env. Com um domínio (ex.: app.minhaloja.com.br) o Caddy emite o
+# certificado HTTPS sozinho e redireciona todo acesso HTTP para HTTPS.
+# Sem domínio (":80") serve só HTTP pelo IP: veja "HTTPS" em docs/seguranca.md.
 {$DOMINIO::80} {
 	encode gzip zstd
 
-	# API: /api/saude -> API em /saude
+	# Cabeçalhos de segurança em todas as respostas (site e API)
+	header {
+		-Server
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Cross-Origin-Opener-Policy "same-origin"
+		# O vendedor usa GPS (rota) e câmera (foto da notinha); o resto fica desligado.
+		Permissions-Policy "geolocation=(self), camera=(self), microphone=(), payment=(), usb=(), interest-cohort=()"
+		# Contra XSS: só roda script do próprio site. Fontes do Google e mapa do OpenStreetMap liberados.
+		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://*.tile.openstreetmap.org; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'"
+	}
+
+	# HSTS: o navegador passa a usar só HTTPS neste endereço por 1 ano (só vale com HTTPS).
+	@https protocol https
+	header @https Strict-Transport-Security "max-age=31536000"
+
+
+	# Arquivos ocultos (.env, .git...) e de configuração nunca existem aqui: 404 em vez de cair no site.
+	# (handle, e não respond solto: os blocos handle são exclusivos e este é conferido antes dos outros)
+	@oculto {
+		path_regexp oculto (/\.|\.json$|\.config$|\.ya?ml$|\.sql$|\.bak$)
+		not path /.well-known/*
+	}
+	handle @oculto {
+		respond 404
+	}
+
+	# API: /api/saude -> API em /saude. A API recusa corpos acima de 1 MB; o Caddy corta antes, em 2 MB.
 	handle_path /api/* {
+		request_body {
+			max_size 2MB
+		}
+		header Cache-Control "no-store"
 		reverse_proxy api:8080
 	}
 

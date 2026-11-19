@@ -485,3 +485,6 @@ $RECYCLE.BIN/
 
 # Cache do TypeScript (tsc -b)
 *.tsbuildinfo
+
+# Build do front-end (gerado pelo npm run build / Dockerfile)
+src/Cobranca.Web/dist/

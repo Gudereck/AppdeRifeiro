@@ -7,7 +7,8 @@ COPY src/Cobranca.Infrastructure/Cobranca.Infrastructure.csproj src/Cobranca.Inf
 COPY src/Cobranca.Api/Cobranca.Api.csproj src/Cobranca.Api/
 RUN dotnet restore src/Cobranca.Api/Cobranca.Api.csproj
 COPY src/ src/
-RUN dotnet publish src/Cobranca.Api/Cobranca.Api.csproj -c Release -o /app --no-restore
+# Release, sem símbolos de depuração (.pdb) na imagem de produção
+RUN dotnet publish src/Cobranca.Api/Cobranca.Api.csproj -c Release -o /app --no-restore -p:DebugType=None -p:DebugSymbols=false
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0
 # Biblioteca que o driver do PostgreSQL procura ao conectar (sem ela, aparece um erro no log).

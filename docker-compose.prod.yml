@@ -1,10 +1,18 @@
 # Produção (VPS). Subir com:
 #   docker compose -f docker-compose.prod.yml up -d --build
 # Os valores vêm do arquivo .env (copie de .env.example). Guia: docs/deploy-vps.md
+# Logs com rotação: no máximo 5 arquivos de 10 MB por container (um ataque não lota o disco).
+x-logs: &logs
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
 services:
   postgres:
     image: postgres:17
     restart: unless-stopped
+    logging: *logs
     environment:
       POSTGRES_DB: ${POSTGRES_DB:?defina POSTGRES_DB no .env}
       POSTGRES_USER: ${POSTGRES_USER:?defina POSTGRES_USER no .env}
@@ -23,6 +31,7 @@ services:
       context: .
       dockerfile: src/Cobranca.Api/Dockerfile
     restart: unless-stopped
+    logging: *logs
     environment:
       ASPNETCORE_ENVIRONMENT: Production
       ConnectionStrings__Cobranca: Host=postgres;Port=5432;Database=${POSTGRES_DB};Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD}
@@ -40,6 +49,7 @@ services:
       context: .
       dockerfile: src/Cobranca.Web/Dockerfile
     restart: unless-stopped
+    logging: *logs
     environment:
       DOMINIO: ${DOMINIO:-:80}
     ports:
