@@ -482,3 +482,6 @@ $RECYCLE.BIN/
 
 # Vim temporary swap files
 *.swp
+
+# Cache do TypeScript (tsc -b)
+*.tsbuildinfo

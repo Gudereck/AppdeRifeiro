@@ -17,7 +17,8 @@ e roda `deploy/remote-deploy.sh` lá. Na primeira vez, esse script instala o Doc
 `~/appderifeiro/.env` com uma senha aleatória para o banco. Não precisa instalar nada na VPS à mão.
 
 Na VPS, o código fica em `~/appderifeiro/codigo` (substituído a cada deploy) e o `.env` em
-`~/appderifeiro/.env` (criado uma vez e nunca sobrescrito).
+`~/appderifeiro/.env` (criado uma vez; depois o deploy só acrescenta variáveis novas, sem mudar as que existem).
+Lá ficam a senha do banco, a chave dos tokens de login (`Jwt__Chave`) e o `SEMEAR_DEMO`.
 
 ### Configuração (uma vez só)
 
@@ -95,9 +96,23 @@ $DC logs -f api        # logs da API (Ctrl+C para sair)
 $DC exec -T postgres sh -c 'pg_dump -U "$POSTGRES_USER" "$POSTGRES_DB"' > ~/backup-$(date +%F).sql
 ```
 
+## Contas e administrador
+
+Com `SEMEAR_DEMO=true` (o padrão gerado pelo deploy), a API cria as contas de demonstração que aparecem na
+tela de login, todas com a senha `123456`, inclusive `admin@rotacred.com.br`.
+
+Para criar o seu administrador, acrescente ao `~/appderifeiro/.env` e rode o deploy de novo:
+
+```bash
+Admin__Email=voce@seudominio.com.br
+Admin__Senha=uma-senha-forte
+```
+
+Ele só é criado se ainda não existir; mudar a senha no `.env` depois não muda a senha no banco.
+
 ## Atenção antes de abrir para clientes
 
-- O front-end ainda usa dados de exemplo (`src/Cobranca.Web/src/data/mockData.ts`) e não chama a API.
-- Ainda não existe login de verdade: a loja vem do header `X-Loja-Id`. Qualquer pessoa com o endereço
-  consegue chamar a API. Até o login existir, trate o deploy como ambiente de demonstração.
+- As telas ainda mostram dados de exemplo (`src/Cobranca.Web/src/data/mockData.ts`); só o login usa a API.
+- Troque para `SEMEAR_DEMO=false` e apague as contas de demonstração: com elas, qualquer pessoa entra
+  como administrador com a senha `123456`.
 - Sem domínio não há HTTPS: o tráfego vai sem criptografia.

@@ -31,6 +31,22 @@ dotnet run --project src/Cobranca.Api
 dotnet test
 ```
 
+Front-end (em outro terminal; o Vite repassa `/api` para a API em `localhost:5275`):
+
+```bash
+cd src/Cobranca.Web && npm install && npm run dev
+```
+
+## Login
+
+`POST /auth/login` com e-mail e senha devolve um token (válido por 12 horas). As outras chamadas
+mandam esse token no header `Authorization: Bearer ...`, e a loja de cada consulta vem dele (RN-02).
+
+- Senhas guardadas só como hash (RN-06). Usuário desativado (RN-07) e loja com plano cancelado (RN-05) não entram.
+- No máximo 10 tentativas de login por minuto por IP.
+- Com `SEMEAR_DEMO=true`, a API cria as lojas e contas de demonstração da tela de login (senha `123456`).
+- `Admin__Email` e `Admin__Senha` criam o administrador do sistema ao subir a API (só se ainda não existir).
+
 ## Deploy (VPS)
 
 Automático pelo GitHub Actions a cada push na `main`, depois de cadastrar os secrets da VPS.
@@ -38,7 +54,8 @@ Passo a passo em [docs/deploy-vps.md](docs/deploy-vps.md).
 
 ## Provisório
 
-- A loja atual vem do header `X-Loja-Id` até o login existir.
+- O login é real, mas as telas ainda mostram os dados de exemplo (`src/Cobranca.Web/src/data/mockData.ts`):
+  a pessoa logada é ligada à conta de exemplo com o mesmo e-mail.
 - Pagamento acima do saldo é recusado (dúvida em aberto "Pagamento a mais").
 - Máximo de 12 parcelas (suposição das dúvidas em aberto).
 - App do vendedor (offline): tecnologia ainda não escolhida.

@@ -1,12 +1,12 @@
 import React, { useState } from 'react';
-import { AlertCircle, Eye, EyeOff, LogIn, MapPinned } from 'lucide-react';
+import { AlertCircle, Eye, EyeOff, Loader2, LogIn, MapPinned } from 'lucide-react';
 import { Loja, Usuario } from '../types/domain';
 
 interface LoginScreenProps {
   usuarios: Usuario[];
   lojas: Loja[];
   /** Devolve uma mensagem de erro, ou null se entrou. */
-  onEntrar: (email: string, senha: string) => string | null;
+  onEntrar: (email: string, senha: string) => Promise<string | null>;
   /** Só na demonstração: mostra as contas de exemplo para preencher com um clique. */
   senhaDemo?: string;
 }
@@ -18,11 +18,16 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ usuarios, lojas, onEnt
   const [senha, setSenha] = useState('');
   const [verSenha, setVerSenha] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
+  const [entrando, setEntrando] = useState(false);
 
-  const entrar = (e: React.FormEvent) => {
+  const entrar = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (entrando) return;
     if (!email.trim() || !senha) return setErro('Preencha o e-mail e a senha.');
-    setErro(onEntrar(email, senha));
+    setEntrando(true);
+    const mensagem = await onEntrar(email, senha);
+    setEntrando(false); // se entrou, esta tela some; se não, mostra o erro
+    setErro(mensagem);
   };
 
   const contasDemo = senhaDemo
@@ -105,9 +110,11 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ usuarios, lojas, onEnt
 
             <button
               type="submit"
-              className="btn-tactile inline-flex w-full items-center justify-center gap-2 rounded-lg bg-emerald-600 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700"
+              disabled={entrando}
+              className="btn-tactile inline-flex w-full items-center justify-center gap-2 rounded-lg bg-emerald-600 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700 disabled:cursor-wait disabled:opacity-70"
             >
-              <LogIn className="h-4 w-4" /> Entrar
+              {entrando ? <Loader2 className="h-4 w-4 animate-spin" /> : <LogIn className="h-4 w-4" />}
+              {entrando ? 'Entrando…' : 'Entrar'}
             </button>
           </form>
 

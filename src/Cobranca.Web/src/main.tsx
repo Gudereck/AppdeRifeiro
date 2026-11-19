@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import ReactDOM from 'react-dom/client';
 import './index.css';
 import { AdminPanel } from './components/AdminPanel';
@@ -15,28 +15,13 @@ import {
   USUARIOS_INICIAIS,
   VENDAS_INICIAIS,
 } from './data/mockData';
+import { auth, ErroApi, quandoPerderSessao, type UsuarioLogado } from './services/api';
 import { calcularStatusVenda } from './services/calculadoraParcelas';
 import type { Cliente, Loja, Parcela, Produto, Usuario, Venda } from './types/domain';
 
-// Provisório: dados de exemplo em memória e login falso. Quando a API tiver login (RN-06),
-// `entrar` chama a API e guarda o token; o resto das telas continua igual.
-
-const CHAVE_SESSAO = 'rotacred.sessao';
-const lerSessao = () => {
-  try {
-    return sessionStorage.getItem(CHAVE_SESSAO);
-  } catch {
-    return null;
-  }
-};
-const gravarSessao = (id: string | null) => {
-  try {
-    if (id) sessionStorage.setItem(CHAVE_SESSAO, id);
-    else sessionStorage.removeItem(CHAVE_SESSAO);
-  } catch {
-    /* navegação privada: só não lembra a sessão */
-  }
-};
+// O login é de verdade (API, RN-06). As telas ainda usam os dados de exemplo em memória:
+// a pessoa logada é ligada à conta de exemplo com o mesmo e-mail. Isso sai quando as telas
+// passarem a ler da API.
 
 function App() {
   const hoje = DATA_HOJE_PADRAO;
@@ -45,28 +30,32 @@ function App() {
   const [produtos, setProdutos] = useState<Produto[]>(PRODUTOS_INICIAIS);
   const [clientes] = useState<Cliente[]>(CLIENTES_INICIAIS);
   const [vendas, setVendas] = useState<Venda[]>(VENDAS_INICIAIS);
-  const [usuarioId, setUsuarioId] = useState<string | null>(lerSessao);
+  const [logado, setLogado] = useState<UsuarioLogado | null>(auth.usuarioDaSessao);
   const [selecao, setSelecao] = useState<{ parcela: Parcela; venda: Venda; cliente: Cliente } | null>(null);
 
-  const usuario = usuarios.find((u) => u.id === usuarioId && u.ativo) ?? null;
+  // Ao abrir o site, confere com a API se a sessão guardada ainda vale.
+  useEffect(() => {
+    quandoPerderSessao(() => setLogado(null));
+    auth.conferir().then(setLogado);
+  }, []);
+
+  const usuario = logado ? usuarioDasTelas(logado, usuarios) : null;
   const loja = usuario ? lojas.find((l) => l.id === usuario.lojaId) : undefined;
 
-  const entrar = (email: string, senha: string): string | null => {
-    const u = usuarios.find((x) => x.email.toLowerCase() === email.trim().toLowerCase());
-    if (!u || senha !== SENHA_DEMO) return 'E-mail ou senha incorretos.';
-    if (!u.ativo) return 'Seu acesso foi desativado. Fale com o dono da loja.'; // RN-07
-    const l = lojas.find((x) => x.id === u.lojaId);
-    if (u.perfil !== 'Admin' && l?.statusAssinatura === 'Cancelada')
-      return 'O plano desta loja foi cancelado. Fale com o suporte do RotaCred.'; // RN-05
-    setUsuarioId(u.id);
-    gravarSessao(u.id);
-    return null;
+  /** RN-05, RN-06 e RN-07 são conferidas pela API. Devolve a mensagem de erro, ou null se entrou. */
+  const entrar = async (email: string, senha: string): Promise<string | null> => {
+    try {
+      setLogado(await auth.entrar(email, senha));
+      return null;
+    } catch (e) {
+      return e instanceof ErroApi ? e.message : 'Não foi possível entrar. Tente de novo.';
+    }
   };
 
   const sair = () => {
     setSelecao(null);
-    setUsuarioId(null);
-    gravarSessao(null);
+    auth.sair();
+    setLogado(null);
   };
 
   const atualizarLoja = (id: string, parcial: Partial<Loja>) =>
@@ -122,7 +111,16 @@ function App() {
     );
   }
 
-  if (!loja) return null;
+  if (!loja) {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center gap-3 p-6 text-center">
+        <p className="text-slate-700">Entrou como {usuario.nome}, mas esta conta ainda não tem dados para mostrar.</p>
+        <button onClick={sair} className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white">
+          Sair
+        </button>
+      </div>
+    );
+  }
 
   // RN-02: cada pessoa só enxerga os dados da própria loja
   const daLoja = <T extends { lojaId: string }>(xs: T[]) => xs.filter((x) => x.lojaId === loja.id);
@@ -207,6 +205,22 @@ function App() {
       {gaveta}
     </>
   );
+}
+
+/** Ponte provisória: liga a pessoa logada na API à conta de exemplo com o mesmo e-mail. */
+function usuarioDasTelas(logado: UsuarioLogado, exemplos: Usuario[]): Usuario {
+  const exemplo = exemplos.find((u) => u.email.toLowerCase() === logado.email.toLowerCase());
+  if (exemplo) return { ...exemplo, nome: logado.nome, perfil: logado.perfil };
+  return {
+    id: logado.id,
+    lojaId: logado.lojaId ?? '',
+    nome: logado.nome,
+    email: logado.email,
+    perfil: logado.perfil,
+    ativo: true,
+    inicioExpediente: '08:00',
+    fimExpediente: '18:00',
+  };
 }
 
 ReactDOM.createRoot(document.getElementById('root')!).render(

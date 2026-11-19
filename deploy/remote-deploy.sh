@@ -31,6 +31,18 @@ DOMINIO=
 EOF
 fi
 
+# Variáveis que vieram depois: acrescenta as que faltam, sem mexer nas que já existem.
+garantir() {
+  if ! grep -q "^$1=" "$APP/.env"; then
+    echo ">> Acrescentando $1 ao .env"
+    printf '%s\n' "$2" >> "$APP/.env"
+  fi
+}
+garantir Jwt__Chave "# Chave que assina os tokens de login.
+Jwt__Chave=$(openssl rand -hex 32)"
+garantir SEMEAR_DEMO "# Lojas e contas de demonstração (senha 123456). Troque para false antes de ter clientes de verdade.
+SEMEAR_DEMO=true"
+
 cd "$APP/codigo"
 echo ">> Subindo containers"
 $SUDO docker compose -p appderifeiro --env-file "$APP/.env" -f docker-compose.prod.yml \

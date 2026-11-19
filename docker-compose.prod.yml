@@ -27,6 +27,10 @@ services:
       ASPNETCORE_ENVIRONMENT: Production
       ConnectionStrings__Cobranca: Host=postgres;Port=5432;Database=${POSTGRES_DB};Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD}
       APLICAR_MIGRATIONS: "true"
+      Jwt__Chave: ${Jwt__Chave:?defina Jwt__Chave no .env}
+      Admin__Email: ${Admin__Email:-}
+      Admin__Senha: ${Admin__Senha:-}
+      SEMEAR_DEMO: ${SEMEAR_DEMO:-false}
     depends_on:
       postgres:
         condition: service_healthy
