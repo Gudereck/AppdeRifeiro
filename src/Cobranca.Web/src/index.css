@@ -9,9 +9,67 @@
   }
 
   body {
+    background: #f3f5f4;
+    color: #0f172a;
     font-family: 'Plus Jakarta Sans', Inter, system-ui, -apple-system, sans-serif;
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
     -webkit-tap-highlight-color: transparent;
+  }
+}
+
+@layer components {
+  /* Micro-interação tátil em botões: feedback físico sutil sem atrasar o clique */
+  .btn-tactile {
+    transition: transform 140ms var(--ease-out-emil), background-color 140ms var(--ease-out-emil),
+      box-shadow 140ms var(--ease-out-emil), opacity 140ms var(--ease-out-emil), color 140ms var(--ease-out-emil);
+  }
+  .btn-tactile:active:not(:disabled) {
+    transform: scale(0.975);
+  }
+
+  /* Superfície padrão: cantos maiores e sombra em camadas no lugar da borda dura */
+  .card {
+    @apply rounded-2xl bg-white;
+    box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.06), 0 1px 2px 0 rgba(15, 23, 42, 0.04), 0 6px 16px -10px rgba(15, 23, 42, 0.12);
+  }
+
+  .btn-primario {
+    @apply btn-tactile inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:bg-slate-300;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 1px 2px rgba(5, 150, 105, 0.3), 0 6px 14px -6px rgba(5, 150, 105, 0.55);
+  }
+  .btn-primario:disabled {
+    box-shadow: none;
+  }
+
+  .btn-secundario {
+    @apply btn-tactile inline-flex items-center justify-center gap-2 rounded-xl bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50;
+    box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.12), 0 1px 2px rgba(15, 23, 42, 0.05);
+  }
+
+  .campo {
+    @apply w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-emerald-600 focus:outline-none focus:ring-4 focus:ring-emerald-600/15;
+  }
+
+  .rotulo {
+    @apply mb-1.5 block text-sm font-semibold text-slate-800;
+  }
+
+  .chip {
+    @apply btn-tactile inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-semibold;
+  }
+  .chip-ativo {
+    @apply bg-slate-900 text-white;
+  }
+  .chip-inativo {
+    @apply bg-white text-slate-700 hover:bg-slate-100;
+    box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.12);
+  }
+
+  /* Faixa escura da marca usada nos cabeçalhos */
+  .faixa-marca {
+    background:
+      radial-gradient(120% 140% at 100% 0%, rgba(16, 185, 129, 0.38) 0%, rgba(16, 185, 129, 0) 55%),
+      linear-gradient(160deg, #065f46 0%, #022c22 100%);
   }
 }
 
@@ -28,11 +86,11 @@
 @keyframes emilEnter {
   from {
     opacity: 0;
-    transform: scale(0.96) translateY(4px);
+    transform: translateY(6px);
   }
   to {
     opacity: 1;
-    transform: scale(1) translateY(0);
+    transform: translateY(0);
   }
 }
 
@@ -58,6 +116,17 @@
   }
 }
 
+@keyframes telaEntra {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 .animate-emil-enter {
   animation: emilEnter 180ms var(--ease-out-emil) forwards;
 }
@@ -70,12 +139,8 @@
   animation: sonnerToastIn 210ms var(--ease-out-emil) forwards;
 }
 
-/* Micro-interação tátil em botões: feedback físico sutil sem atrasar o clique */
-.btn-tactile {
-  transition: transform 140ms var(--ease-out-emil), background-color 140ms var(--ease-out-emil), box-shadow 140ms var(--ease-out-emil), opacity 140ms var(--ease-out-emil);
-}
-.btn-tactile:active:not(:disabled) {
-  transform: scale(0.975);
+.animate-tela {
+  animation: telaEntra 220ms var(--ease-out-emil) forwards;
 }
 
 /* Listas que rolam de lado (abas, filtros) sem mostrar a barra de rolagem */
@@ -120,6 +185,7 @@
   .animate-emil-enter,
   .animate-vaul-sheet,
   .animate-sonner-toast,
+  .animate-tela,
   .btn-tactile,
   .surface-card {
     animation: none !important;

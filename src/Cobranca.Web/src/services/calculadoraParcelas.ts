@@ -1,4 +1,4 @@
-import { FrequenciaParcelas, Loja, Parcela, StatusParcela, StatusVenda, Venda } from '../types/domain';
+import { FormaPagamento, FrequenciaParcelas, Loja, Parcela, StatusParcela, StatusVenda, Venda } from '../types/domain';
 
 export interface ParcelaCalculada {
   numero: number;
@@ -118,24 +118,69 @@ export function calcularEncargosAtraso(p: Parcela, loja: Loja, hoje: string): {
   };
 }
 
-/** RN-18: Total = soma dos subtotais dos itens */
-export function calcularTotalVenda(venda: Pick<Venda, 'itens'>): number {
-  return Math.round(
-    venda.itens.reduce((acc, item) => acc + item.quantidade * item.precoUnitario, 0) * 100
-  ) / 100;
+const centavos = (n: number) => Math.round(n * 100) / 100;
+
+export const ehConsignado = (v: Pick<Venda, 'modalidade'>) => v.modalidade === 'Consignado';
+
+/** Valor da mercadoria deixada/vendida (quantidade × preço congelado de cada item). */
+export function valorDosItens(venda: Pick<Venda, 'itens'>): number {
+  return centavos(venda.itens.reduce((acc, item) => acc + item.quantidade * item.precoUnitario, 0));
+}
+
+/** Consignado: o que o cliente ficou no acerto (vendido × preço). Zero antes do acerto. */
+export function valorVendidoNoAcerto(venda: Pick<Venda, 'itens' | 'acerto'>): number {
+  if (!venda.acerto) return 0;
+  return centavos(
+    venda.acerto.itens.reduce((s, a) => {
+      const item = venda.itens.find((i) => i.id === a.itemVendaId);
+      return s + (item ? item.precoUnitario * a.quantidadeVendida : 0);
+    }, 0),
+  );
+}
+
+/**
+ * RN-18: total vendido. No crediário, a soma dos itens. No consignado, só o que o cliente
+ * ficou no acerto (antes do acerto, a mercadoria ainda não foi vendida).
+ */
+export function calcularTotalVenda(venda: Pick<Venda, 'itens' | 'modalidade' | 'acerto'>): number {
+  return ehConsignado(venda) ? valorVendidoNoAcerto(venda) : valorDosItens(venda);
 }
 
 /** RN-19: ValorParcelado = Total - Entrada */
-export function calcularValorParceladoVenda(venda: Pick<Venda, 'itens' | 'entrada'>): number {
-  return Math.round((calcularTotalVenda(venda) - venda.entrada) * 100) / 100;
+export function calcularValorParceladoVenda(venda: Pick<Venda, 'itens' | 'entrada' | 'modalidade' | 'acerto'>): number {
+  return centavos(calcularTotalVenda(venda) - venda.entrada);
 }
 
-/** RN-24: Venda fica Quitada quando todas as parcelas estão pagas */
+/** Consignado esperando acerto. */
+export const aguardandoAcerto = (v: Venda) => ehConsignado(v) && !v.acerto;
+
+/** Dias de atraso do acerto (0 = no prazo ou hoje). */
+export function diasDeAtrasoAcerto(v: Venda, hoje: string): number {
+  if (!aguardandoAcerto(v) || !v.previsaoAcerto || v.previsaoAcerto >= hoje) return 0;
+  const [a1, m1, d1] = v.previsaoAcerto.split('-').map(Number);
+  const [a2, m2, d2] = hoje.split('-').map(Number);
+  return Math.round((Date.UTC(a2, m2 - 1, d2) - Date.UTC(a1, m1 - 1, d1)) / 86_400_000);
+}
+
+/** RN-24 e RN-53 (espelho de Venda.Situacao no C#). */
 export function calcularStatusVenda(venda: Venda): StatusVenda {
-  if (venda.status === 'Devolvida') return 'Devolvida';
+  if (ehConsignado(venda)) {
+    if (!venda.acerto) return 'AguardandoAcerto';
+    if (venda.acerto.itens.every((a) => a.quantidadeVendida === 0)) return 'Devolvida';
+  } else if (venda.status === 'Devolvida') {
+    return 'Devolvida';
+  }
   const todasPagas = venda.parcelas.length > 0 && venda.parcelas.every((p) => obterStatusParcela(p) === 'Paga');
   return todasPagas ? 'Quitada' : 'Ativa';
 }
+
+export const NOME_FORMA: Record<FormaPagamento, string> = {
+  Dinheiro: 'Dinheiro',
+  Pix: 'PIX',
+  Credito: 'Crédito',
+  Debito: 'Débito',
+  Cheque: 'Cheque',
+};
 
 /** RN-04: Assinatura atrasada ou cancelada não cria vendas */
 export function lojaPodeCriarVendas(loja: Loja): boolean {

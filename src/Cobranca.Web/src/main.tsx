@@ -1,7 +1,9 @@
 import React, { useState } from 'react';
 import ReactDOM from 'react-dom/client';
 import './index.css';
-import { AdminPanel } from './components/AdminPanel';
+import { AdminPanel, type LojaNova } from './components/AdminPanel';
+import { loginNaApi, sairDaApi, usuarioDoToken } from './services/api';
+import { somarDias } from './services/datas';
 import { LoginScreen } from './components/LoginScreen';
 import { OwnerDashboard } from './components/OwnerDashboard';
 import { PaymentDrawer } from './components/PaymentDrawer';
@@ -15,19 +17,33 @@ import {
   USUARIOS_INICIAIS,
   VENDAS_INICIAIS,
 } from './data/mockData';
-import { calcularStatusVenda } from './services/calculadoraParcelas';
-import type { Cliente, Loja, Parcela, Produto, Usuario, Venda } from './types/domain';
+import { calcularParcelas, calcularStatusVenda, valorVendidoNoAcerto } from './services/calculadoraParcelas';
+import type { ClienteNovo, PedidoVenda } from './components/NovaVenda';
+import type { DadosAcerto } from './components/TelaAcerto';
+import type { Cliente, FormaPagamento, Loja, Parcela, Produto, Usuario, Venda } from './types/domain';
 
-// Provisório: dados de exemplo em memória e login falso. Quando a API tiver login (RN-06),
-// `entrar` chama a API e guarda o token; o resto das telas continua igual.
+// Provisório: as telas usam dados de exemplo em memória.
+// O administrador já entra pela API (conta própria, configurada no .env com `criar-admin`).
+// As contas das lojas de exemplo ainda usam a senha de demonstração, até a API servir os dados das lojas.
+
+const ID_ADMIN = 'u-admin';
 
 const CHAVE_SESSAO = 'rotacred.sessao';
 const lerSessao = () => {
   try {
-    return sessionStorage.getItem(CHAVE_SESSAO);
+    const id = sessionStorage.getItem(CHAVE_SESSAO);
+    // O admin só continua logado com um token válido da API.
+    if (id === ID_ADMIN && usuarioDoToken()?.perfil !== 'Admin') return null;
+    return id;
   } catch {
     return null;
   }
+};
+/** O admin de exemplo ganha o nome e o e-mail da conta que entrou pela API. */
+const comAdminDaApi = (us: Usuario[]) => {
+  const daApi = usuarioDoToken();
+  if (daApi?.perfil !== 'Admin') return us;
+  return us.map((u) => (u.id === ID_ADMIN ? { ...u, email: daApi.email, nome: daApi.email.split('@')[0] } : u));
 };
 const gravarSessao = (id: string | null) => {
   try {
@@ -41,9 +57,9 @@ const gravarSessao = (id: string | null) => {
 function App() {
   const hoje = DATA_HOJE_PADRAO;
   const [lojas, setLojas] = useState<Loja[]>(LOJAS_INICIAIS);
-  const [usuarios, setUsuarios] = useState<Usuario[]>(USUARIOS_INICIAIS);
+  const [usuarios, setUsuarios] = useState<Usuario[]>(() => comAdminDaApi(USUARIOS_INICIAIS));
   const [produtos, setProdutos] = useState<Produto[]>(PRODUTOS_INICIAIS);
-  const [clientes] = useState<Cliente[]>(CLIENTES_INICIAIS);
+  const [clientes, setClientes] = useState<Cliente[]>(CLIENTES_INICIAIS);
   const [vendas, setVendas] = useState<Venda[]>(VENDAS_INICIAIS);
   const [usuarioId, setUsuarioId] = useState<string | null>(lerSessao);
   const [selecao, setSelecao] = useState<{ parcela: Parcela; venda: Venda; cliente: Cliente } | null>(null);
@@ -51,9 +67,23 @@ function App() {
   const usuario = usuarios.find((u) => u.id === usuarioId && u.ativo) ?? null;
   const loja = usuario ? lojas.find((l) => l.id === usuario.lojaId) : undefined;
 
-  const entrar = (email: string, senha: string): string | null => {
-    const u = usuarios.find((x) => x.email.toLowerCase() === email.trim().toLowerCase());
-    if (!u || senha !== SENHA_DEMO) return 'E-mail ou senha incorretos.';
+  const entrar = async (email: string, senha: string): Promise<string | null> => {
+    const demo = usuarios.find((x) => x.perfil !== 'Admin' && x.email.toLowerCase() === email.trim().toLowerCase());
+    if (!demo) {
+      // Conta de verdade: confere na API
+      const r = await loginNaApi(email.trim(), senha);
+      if (!r.ok) return r.erro;
+      if (r.usuario.perfil !== 'Admin') {
+        sairDaApi();
+        return 'Sua conta existe, mas as telas das lojas ainda usam dados de exemplo. Por enquanto, só o administrador entra pela conta própria.';
+      }
+      setUsuarios(comAdminDaApi);
+      setUsuarioId(ID_ADMIN);
+      gravarSessao(ID_ADMIN);
+      return null;
+    }
+    const u = demo;
+    if (senha !== SENHA_DEMO) return 'E-mail ou senha incorretos.';
     if (!u.ativo) return 'Seu acesso foi desativado. Fale com o dono da loja.'; // RN-07
     const l = lojas.find((x) => x.id === u.lojaId);
     if (u.perfil !== 'Admin' && l?.statusAssinatura === 'Cancelada')
@@ -67,6 +97,41 @@ function App() {
     setSelecao(null);
     setUsuarioId(null);
     gravarSessao(null);
+    sairDaApi();
+  };
+
+  // Admin cria a loja com o dono; a loja começa em teste (RN-03).
+  const criarLoja = (d: LojaNova) => {
+    const id = crypto.randomUUID();
+    setLojas((ls) => [
+      ...ls,
+      {
+        id,
+        nome: d.nome,
+        cidade: d.cidade,
+        statusAssinatura: 'EmTeste',
+        multaEJurosAtivos: false,
+        percentualMulta: 2,
+        percentualJurosMensal: 1,
+        minutosPorVisita: 10,
+        clienteDesde: hoje,
+        valorMensalidade: d.valorMensalidade,
+        vencimentoMensalidade: somarDias(hoje, d.diasDeTeste),
+      },
+    ]);
+    setUsuarios((us) => [
+      ...us,
+      {
+        id: crypto.randomUUID(),
+        lojaId: id,
+        nome: d.donoNome,
+        email: d.donoEmail,
+        perfil: 'Dono',
+        ativo: true,
+        inicioExpediente: '08:00',
+        fimExpediente: '18:00',
+      },
+    ]);
   };
 
   const atualizarLoja = (id: string, parcial: Partial<Loja>) =>
@@ -74,7 +139,7 @@ function App() {
   const alterarProduto = (id: string, f: (p: Produto) => Produto) =>
     setProdutos((ps) => ps.map((p) => (p.id === id ? f(p) : p)));
 
-  const confirmarPagamento = (parcelaId: string, valor: number, fotoNotinhaUrl?: string) => {
+  const confirmarPagamento = (parcelaId: string, valor: number, forma: FormaPagamento, fotoNotinhaUrl?: string) => {
     setVendas((vs) =>
       vs.map((v) => {
         if (!v.parcelas.some((p) => p.id === parcelaId)) return v;
@@ -91,6 +156,7 @@ function App() {
                     lojaId: p.lojaId,
                     parcelaId,
                     valor,
+                    forma,
                     recebidoEm: new Date().toISOString(),
                     recebidoPorId: usuario?.id ?? '',
                     fotoNotinhaUrl,
@@ -103,6 +169,97 @@ function App() {
       }),
     );
     setSelecao(null);
+  };
+
+  // RN-14 / RN-16: o cliente cadastrado pelo vendedor entra na carteira dele
+  const cadastrarCliente = (dados: ClienteNovo): Cliente => {
+    const novo: Cliente = { ...dados, id: crypto.randomUUID(), lojaId: usuario!.lojaId, vendedorId: usuario!.id };
+    setClientes((cs) => [...cs, novo]);
+    return novo;
+  };
+
+  const moverEstoque = (quantidades: Map<string, number>) =>
+    setProdutos((ps) => ps.map((p) => (quantidades.has(p.id) ? { ...p, estoque: p.estoque + quantidades.get(p.id)! } : p)));
+
+  /**
+   * RN-17 a RN-23. Crediário: já nasce com parcelas. Consignado: nasce sem parcelas, aguardando o acerto.
+   * Nos dois, o preço fica congelado no item e a mercadoria sai do estoque na hora (RN-11/RN-12).
+   */
+  const criarVenda = (pedido: PedidoVenda): Venda => {
+    const vendaId = crypto.randomUUID();
+    const lojaId = usuario!.lojaId;
+    const consignado = pedido.modalidade === 'Consignado';
+    const total = Math.round(pedido.itens.reduce((s, i) => s + i.produto.preco * i.quantidade, 0) * 100) / 100;
+    const venda: Venda = {
+      id: vendaId,
+      lojaId,
+      modalidade: pedido.modalidade,
+      clienteId: pedido.clienteId,
+      vendedorId: usuario!.id,
+      criadaEm: `${hoje}T${new Date().toISOString().slice(11)}`,
+      entrada: consignado ? 0 : pedido.entrada,
+      frequencia: consignado ? undefined : pedido.frequencia,
+      previsaoAcerto: consignado ? pedido.previsaoAcerto : undefined,
+      status: consignado ? 'AguardandoAcerto' : 'Ativa',
+      itens: pedido.itens.map(({ produto, quantidade }) => ({
+        id: crypto.randomUUID(),
+        lojaId,
+        vendaId,
+        produtoId: produto.id,
+        nomeProduto: produto.nome,
+        quantidade,
+        precoUnitario: produto.preco,
+      })),
+      parcelas: consignado
+        ? []
+        : calcularParcelas(
+            Math.round((total - pedido.entrada) * 100) / 100,
+            pedido.quantidadeParcelas,
+            pedido.frequencia,
+            pedido.primeiroVencimento,
+          ).map((p) => ({ ...p, id: crypto.randomUUID(), lojaId, vendaId, valorPago: 0, pagamentos: [] })),
+    };
+    setVendas((vs) => [...vs, venda]);
+    moverEstoque(new Map(pedido.itens.map((i) => [i.produto.id, -i.quantidade])));
+    return venda;
+  };
+
+  /**
+   * Acerto do consignado (espelho de Venda.Acertar no C#): o devolvido volta ao estoque e o valor a pagar
+   * vira parcela(s), a 1ª vencendo hoje. Só um acerto por venda.
+   */
+  const realizarAcerto = (vendaId: string, dados: DadosAcerto): Venda => {
+    const venda = vendas.find((v) => v.id === vendaId)!;
+    if (venda.modalidade !== 'Consignado' || venda.acerto) return venda;
+    const acerto = { realizadoEm: new Date().toISOString(), realizadoPorId: usuario!.id, desconto: dados.desconto, itens: dados.itens };
+    const aPagar = Math.round((valorVendidoNoAcerto({ itens: venda.itens, acerto }) - dados.desconto) * 100) / 100;
+    const comAcerto: Venda = {
+      ...venda,
+      acerto,
+      parcelas:
+        aPagar > 0
+          ? calcularParcelas(aPagar, dados.quantidadeParcelas, dados.frequencia, hoje).map((p) => ({
+              ...p,
+              id: crypto.randomUUID(),
+              lojaId: venda.lojaId,
+              vendaId,
+              valorPago: 0,
+              pagamentos: [],
+            }))
+          : [],
+    };
+    const atualizada = { ...comAcerto, status: calcularStatusVenda(comAcerto) };
+    setVendas((vs) => vs.map((v) => (v.id === vendaId ? atualizada : v)));
+    // O que não ficou nem foi brinde volta para o estoque
+    moverEstoque(
+      new Map(
+        venda.itens.map((i) => {
+          const a = dados.itens.find((x) => x.itemVendaId === i.id);
+          return [i.produtoId, i.quantidade - (a?.quantidadeVendida ?? 0) - (a?.quantidadeBrinde ?? 0)];
+        }),
+      ),
+    );
+    return atualizada;
   };
 
   if (!usuario) {
@@ -118,6 +275,7 @@ function App() {
         usuarioNome={usuario.nome}
         onSair={sair}
         onAtualizarLoja={atualizarLoja}
+        onCriarLoja={criarLoja}
       />
     );
   }
@@ -158,6 +316,9 @@ function App() {
           produtos={daLoja(produtos)}
           hoje={hoje}
           onAbrirPagamento={abrirPagamento}
+          onCadastrarCliente={cadastrarCliente}
+          onCriarVenda={criarVenda}
+          onRealizarAcerto={realizarAcerto}
           onSair={sair}
         />
         {gaveta}

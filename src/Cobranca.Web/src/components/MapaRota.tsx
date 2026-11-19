@@ -32,7 +32,11 @@ export function MapaRota({ rota, concluidos, onSelecionar }: MapaRotaProps) {
       attribution: '&copy; OpenStreetMap',
     }).addTo(mapa.current);
     camada.current = L.layerGroup().addTo(mapa.current);
+    // Recalcula o tamanho sempre que o contêiner mudar (troca de aba, grid, giro do celular)
+    const obs = new ResizeObserver(() => mapa.current?.invalidateSize());
+    obs.observe(div.current);
     return () => {
+      obs.disconnect();
       mapa.current?.remove();
       mapa.current = null;
     };
