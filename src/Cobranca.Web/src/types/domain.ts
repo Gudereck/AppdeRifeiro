@@ -19,6 +19,7 @@ export interface Loja {
   minutosPorVisita: number;
   // Mensalidade que a loja paga pelo sistema (vista pelo Admin)
   cidade: string;
+  uf?: string;
   clienteDesde: string;             // YYYY-MM-DD
   valorMensalidade: number;
   vencimentoMensalidade: string;    // YYYY-MM-DD, próxima mensalidade a pagar

@@ -29,6 +29,9 @@ services:
       ConnectionStrings__Cobranca: Host=postgres;Port=5432;Database=cobranca;Username=cobranca;Password=${POSTGRES_PASSWORD}
       Jwt__Chave: ${JWT_CHAVE:?defina JWT_CHAVE no deploy/.env}
       Banco__MigrarAoIniciar: "true"
+      Arquivos__Pasta: /app/arquivos
+    volumes:
+      - arquivos:/app/arquivos   # fotos dos produtos
     depends_on:
       postgres:
         condition: service_healthy
@@ -51,5 +54,6 @@ services:
 
 volumes:
   pgdata:
+  arquivos:
   caddy_data:
   caddy_config:

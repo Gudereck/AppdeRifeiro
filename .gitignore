@@ -488,3 +488,4 @@ deploy/.env
 deploy/backups/
 src/Cobranca.Web/dist/
 *.tsbuildinfo
+src/Cobranca.Api/arquivos/

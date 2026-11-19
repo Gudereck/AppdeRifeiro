@@ -31,6 +31,8 @@ builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<Relogio>();
 builder.Services.AddSingleton(jwt);
 builder.Services.AddSingleton<EmissorDeToken>();
+builder.Services.AddSingleton(builder.Configuration.GetSection("Arquivos").Get<OpcoesArquivos>() ?? new OpcoesArquivos());
+builder.Services.AddSingleton<Arquivos>();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<UsuarioLogado>();
 builder.Services.AddScoped<ILojaAtual, LojaDoToken>();
@@ -82,6 +84,18 @@ if (app.Environment.IsDevelopment())
 }
 
 app.MapGet("/saude", () => Results.Ok(new { status = "ok" })).AllowAnonymous();
+
+// Fotos dos produtos. O nome é aleatório (não dá para adivinhar), por isso não pede login: assim o <img> do navegador abre direto.
+app.MapGet("/arquivos/{nome}", (string nome, Arquivos arquivos, HttpContext http) =>
+{
+    if (!Arquivos.NomeValido(nome)) return Results.NotFound();
+    var caminho = Path.Combine(arquivos.PastaCompleta, nome);
+    if (!File.Exists(caminho)) return Results.NotFound();
+    http.Response.Headers.CacheControl = "public, max-age=31536000, immutable";
+    var tipo = Path.GetExtension(nome) switch { ".png" => "image/png", ".webp" => "image/webp", _ => "image/jpeg" };
+    return Results.File(caminho, tipo);
+}).AllowAnonymous();
+
 AutenticacaoEndpoints.Mapear(app);
 ProdutosEndpoints.Mapear(app);
 ClientesEndpoints.Mapear(app);

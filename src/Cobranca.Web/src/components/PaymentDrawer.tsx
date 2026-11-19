@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { AlertCircle, Camera, CheckCircle2, X } from 'lucide-react';
+import { AlertCircle, Loader2, X } from 'lucide-react';
 import { Cliente, Loja, Parcela, Venda } from '../types/domain';
 import {
   calcularEncargosAtraso,
@@ -18,7 +18,8 @@ interface PaymentDrawerProps {
   loja: Loja;
   hoje: string;
   modoOffline: boolean;
-  onConfirmarPagamento: (parcelaId: string, valor: number, fotoNotinhaUrl?: string) => void;
+  /** Devolve a mensagem de erro, ou null se o pagamento foi registrado. */
+  onConfirmarPagamento: (parcelaId: string, valor: number) => Promise<string | null>;
 }
 
 const paraTexto = (n: number) => n.toFixed(2).replace('.', ',');
@@ -36,14 +37,14 @@ export const PaymentDrawer: React.FC<PaymentDrawerProps> = ({
   onConfirmarPagamento,
 }) => {
   const [valorTexto, setValorTexto] = useState('');
-  const [foto, setFoto] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
+  const [enviando, setEnviando] = useState(false);
 
   useEffect(() => {
     if (parcela) {
       setValorTexto(paraTexto(obterSaldoParcela(parcela)));
-      setFoto(null);
       setErro(null);
+      setEnviando(false);
     }
   }, [parcela]);
 
@@ -66,12 +67,16 @@ export const PaymentDrawer: React.FC<PaymentDrawerProps> = ({
   const mensagemErro = erro ?? avisoAoDigitar;
   const quita = valorValido && Math.abs(valor - saldo) < 0.005;
 
-  const confirmar = (e: React.FormEvent) => {
+  const confirmar = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (enviando) return;
     if (isNaN(valor) || valor <= 0) return setErro('Digite quanto o cliente pagou.'); // RN-25
     if (Math.round(valor * 100) / 100 !== valor) return setErro('Use no máximo 2 casas depois da vírgula.'); // RN-21
     if (valor > saldo) return setErro(`O valor passa do que falta pagar (${formatarMoeda(saldo)}).`); // RN-26
-    onConfirmarPagamento(parcela.id, valor, foto ?? undefined);
+    setEnviando(true);
+    const falha = await onConfirmarPagamento(parcela.id, valor);
+    setEnviando(false);
+    if (falha) return setErro(falha);
     onFechar();
   };
 
@@ -218,29 +223,7 @@ export const PaymentDrawer: React.FC<PaymentDrawerProps> = ({
             )}
           </div>
 
-          {/* Foto do recibo (opcional) */}
-          <button
-            type="button"
-            onClick={() => setFoto((f) => (f ? null : `recibo-parcela-${parcela.numero}.jpg`))}
-            className={`flex w-full items-center gap-3 rounded-xl border p-3 text-left ${
-              foto ? 'border-emerald-600 bg-emerald-50/60' : 'border-dashed border-slate-300 hover:bg-slate-50'
-            }`}
-          >
-            <span
-              className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg ${
-                foto ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-600'
-              }`}
-            >
-              {foto ? <CheckCircle2 className="h-5 w-5" /> : <Camera className="h-5 w-5" />}
-            </span>
-            <span>
-              <span className="block text-sm font-semibold text-slate-900">
-                {foto ? 'Foto do recibo adicionada' : 'Tirar foto do recibo'}
-              </span>
-              <span className="block text-sm text-slate-600">{foto ? 'Toque para remover' : 'Opcional'}</span>
-            </span>
-          </button>
-
+          {/* Foto do recibo: volta quando a API guardar as fotos dos recibos. */}
           {parcela.pagamentos.length > 0 && (
             <div>
               <p className="mb-1.5 text-sm font-semibold text-slate-800">Pagamentos anteriores desta parcela</p>
@@ -265,9 +248,11 @@ export const PaymentDrawer: React.FC<PaymentDrawerProps> = ({
             </button>
             <button
               type="submit"
-              className="btn-tactile flex-[2] rounded-xl bg-emerald-600 py-3 text-sm font-semibold text-white hover:bg-emerald-700 tabular-nums"
+              disabled={enviando}
+              className="btn-tactile inline-flex flex-[2] items-center justify-center gap-2 rounded-xl bg-emerald-600 py-3 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-70 tabular-nums"
             >
-              {valorValido ? `Confirmar ${formatarMoeda(valor)}` : 'Confirmar'}
+              {enviando && <Loader2 className="h-4 w-4 animate-spin" />}
+              {enviando ? 'Enviando…' : valorValido ? `Confirmar ${formatarMoeda(valor)}` : 'Confirmar'}
             </button>
           </div>
         </form>

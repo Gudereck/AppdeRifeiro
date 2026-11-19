@@ -1,11 +1,14 @@
 import React, { useCallback, useMemo, useState } from 'react';
-import { CheckCircle2, Clock, ExternalLink, ImageOff, MapPinOff, Navigation, Package, Phone, Route, Search, Users } from 'lucide-react';
+import { CheckCircle2, Clock, ExternalLink, ImageOff, MapPinOff, Navigation, Package, Phone, Plus, Route, Search, ShoppingBag, UserPlus, Users } from 'lucide-react';
 import { Cliente, Loja, Parcela, Produto, Usuario, Venda } from '../types/domain';
 import { formatarDataCurta, formatarMoeda, obterSaldoParcela, parcelaEstaAtrasada } from '../services/calculadoraParcelas';
 import { cobrancasDoDia, CobrancaDoCliente, linkGoogleMaps, montarRota } from '../services/rota';
 import { dataPorExtenso, plural, quandoRelativo } from '../services/datas';
 import { MapaRota } from './MapaRota';
 import { BotaoSair } from './OwnerDashboard';
+import { NovaVenda } from './NovaVenda';
+import { ClienteNovo, NovoCliente } from './NovoCliente';
+import type { AvisoEstoque, NovaVenda as PedidoVenda } from '../services/dados';
 
 interface VendedorAppProps {
   vendedor: Usuario;
@@ -15,13 +18,22 @@ interface VendedorAppProps {
   produtos: Produto[]; // catálogo e estoque da loja (o mesmo para todos)
   hoje: string;
   onAbrirPagamento: (parcela: Parcela, venda: Venda, cliente: Cliente) => void;
+  /** Lança erro se a API recusar; devolve os avisos de estoque. */
+  onCriarVenda: (venda: PedidoVenda & { id: string }) => Promise<AvisoEstoque[]>;
+  /** Devolve a mensagem de erro, ou null se cadastrou. */
+  onCriarCliente: (cliente: ClienteNovo) => Promise<string | null>;
   onSair: () => void;
 }
 
 type Aba = 'rota' | 'clientes' | 'estoque';
 
-export const VendedorApp: React.FC<VendedorAppProps> = ({ vendedor, loja, clientes, vendas, produtos, hoje, onAbrirPagamento, onSair }) => {
+export const VendedorApp: React.FC<VendedorAppProps> = ({
+  vendedor, loja, clientes, vendas, produtos, hoje, onAbrirPagamento, onCriarVenda, onCriarCliente, onSair,
+}) => {
   const [aba, setAba] = useState<Aba>('rota');
+  // Janela aberta: nova venda (para um cliente já escolhido ou não) ou novo cliente.
+  const [janela, setJanela] = useState<{ tipo: 'venda'; clienteId?: string } | { tipo: 'cliente' } | null>(null);
+  const fechar = useCallback(() => setJanela(null), []);
   const [destaque, setDestaque] = useState<string | null>(null);
 
   // A rota é montada uma vez por dia e fica fixa (RN-38); o que muda é quem já pagou.
@@ -59,7 +71,16 @@ export const VendedorApp: React.FC<VendedorAppProps> = ({ vendedor, loja, client
             <p className="truncate text-sm text-slate-600 first-letter:uppercase">{dataPorExtenso(hoje)}</p>
             <h1 className="truncate text-lg font-bold text-slate-900">Olá, {vendedor.nome.split(' ')[0]}</h1>
           </div>
-          <BotaoSair nome={loja.nome} onSair={onSair} />
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setJanela({ tipo: 'venda' })}
+              className="btn-tactile hidden items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700 md:inline-flex"
+            >
+              <ShoppingBag className="h-4 w-4" /> Nova venda
+            </button>
+            <BotaoSair nome={loja.nome} onSair={onSair} />
+          </div>
         </div>
         <nav className="mx-auto hidden max-w-6xl gap-1 px-4 md:flex">
           <AbaBotao ativa={aba === 'rota'} onClick={() => setAba('rota')} icone={Route} rotulo="Rota de hoje" />
@@ -224,10 +245,24 @@ export const VendedorApp: React.FC<VendedorAppProps> = ({ vendedor, loja, client
 
         {aba === 'clientes' && (
           <section className="animate-emil-enter space-y-3">
-            <div>
-              <h2 className="text-base font-bold text-slate-900">Meus clientes</h2>
-              <p className="text-sm text-slate-600">Todos os seus clientes, com o que falta pagar.</p>
+            <div className="flex flex-wrap items-end justify-between gap-3">
+              <div>
+                <h2 className="text-base font-bold text-slate-900">Meus clientes</h2>
+                <p className="text-sm text-slate-600">Todos os seus clientes, com o que falta pagar.</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setJanela({ tipo: 'cliente' })}
+                className="btn-tactile inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                <UserPlus className="h-4 w-4" /> Novo cliente
+              </button>
             </div>
+            {clientes.length === 0 && (
+              <p className="rounded-xl border border-dashed border-slate-300 bg-white p-6 text-center text-sm text-slate-600">
+                Você ainda não tem clientes. Cadastre o primeiro para poder vender.
+              </p>
+            )}
             <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white">
               {clientes.map((c) => {
                 const abertas = vendas
@@ -253,15 +288,24 @@ export const VendedorApp: React.FC<VendedorAppProps> = ({ vendedor, loja, client
                     </div>
                     <div className="text-right">
                       <p className="font-bold text-slate-900 tabular-nums">{formatarMoeda(total)}</p>
-                      {proxima && (
+                      <div className="mt-1 flex justify-end gap-3">
                         <button
                           type="button"
-                          onClick={() => onAbrirPagamento(proxima.parcela, proxima.venda, c)}
-                          className="mt-1 text-sm font-semibold text-emerald-700 hover:underline"
+                          onClick={() => setJanela({ tipo: 'venda', clienteId: c.id })}
+                          className="text-sm font-semibold text-slate-700 hover:underline"
                         >
-                          Receber
+                          Vender
                         </button>
-                      )}
+                        {proxima && (
+                          <button
+                            type="button"
+                            onClick={() => onAbrirPagamento(proxima.parcela, proxima.venda, c)}
+                            className="text-sm font-semibold text-emerald-700 hover:underline"
+                          >
+                            Receber
+                          </button>
+                        )}
+                      </div>
                     </div>
                   </li>
                 );
@@ -271,6 +315,28 @@ export const VendedorApp: React.FC<VendedorAppProps> = ({ vendedor, loja, client
         )}
         {aba === 'estoque' && <AbaEstoque produtos={produtos} />}
       </main>
+
+      {/* Botão de venda sempre à mão no celular */}
+      <button
+        type="button"
+        onClick={() => setJanela({ tipo: 'venda' })}
+        className="btn-tactile fixed bottom-20 right-4 z-10 inline-flex items-center gap-2 rounded-full bg-emerald-600 px-5 py-3 text-sm font-semibold text-white shadow-modal hover:bg-emerald-700 md:hidden"
+      >
+        <Plus className="h-5 w-5" /> Nova venda
+      </button>
+
+      {janela?.tipo === 'venda' && (
+        <NovaVenda
+          loja={loja}
+          clientes={clientes}
+          produtos={produtos}
+          hoje={hoje}
+          clienteInicial={janela.clienteId}
+          onCriar={onCriarVenda}
+          onFechar={fechar}
+        />
+      )}
+      {janela?.tipo === 'cliente' && <NovoCliente loja={loja} onCriar={onCriarCliente} onFechar={fechar} />}
 
       {/* Barra de baixo no celular */}
       <nav className="fixed inset-x-0 bottom-0 z-10 grid grid-cols-3 border-t border-slate-200 bg-white md:hidden">

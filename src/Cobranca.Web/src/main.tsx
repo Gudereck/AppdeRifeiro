@@ -1,133 +1,120 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import ReactDOM from 'react-dom/client';
+import { AlertCircle, CheckCircle2, Loader2, X } from 'lucide-react';
 import './index.css';
-import { AdminPanel } from './components/AdminPanel';
 import { LoginScreen } from './components/LoginScreen';
 import { OwnerDashboard } from './components/OwnerDashboard';
 import { PaymentDrawer } from './components/PaymentDrawer';
 import { VendedorApp } from './components/VendedorApp';
-import {
-  CLIENTES_INICIAIS,
-  DATA_HOJE_PADRAO,
-  LOJAS_INICIAIS,
-  PRODUTOS_INICIAIS,
-  SENHA_DEMO,
-  USUARIOS_INICIAIS,
-  VENDAS_INICIAIS,
-} from './data/mockData';
-import { calcularStatusVenda } from './services/calculadoraParcelas';
-import type { Cliente, Loja, Parcela, Produto, Usuario, Venda } from './types/domain';
+import { ErroApi, hojeEmBrasilia, quandoPerderSessao, token } from './services/api';
+import { acoes, carregar, Dados, entrar, lerSessao, Sessao } from './services/dados';
+import type { Cliente, Loja, Parcela, Venda } from './types/domain';
 
-// Provisório: dados de exemplo em memória e login falso. Quando a API tiver login (RN-06),
-// `entrar` chama a API e guarda o token; o resto das telas continua igual.
+type Aviso = { tipo: 'erro' | 'ok'; texto: string } | null;
 
-const CHAVE_SESSAO = 'rotacred.sessao';
-const lerSessao = () => {
-  try {
-    return sessionStorage.getItem(CHAVE_SESSAO);
-  } catch {
-    return null;
-  }
-};
-const gravarSessao = (id: string | null) => {
-  try {
-    if (id) sessionStorage.setItem(CHAVE_SESSAO, id);
-    else sessionStorage.removeItem(CHAVE_SESSAO);
-  } catch {
-    /* navegação privada: só não lembra a sessão */
-  }
-};
+const mensagem = (e: unknown) => (e instanceof ErroApi ? e.message : 'Algo deu errado. Tente de novo.');
 
 function App() {
-  const hoje = DATA_HOJE_PADRAO;
-  const [lojas, setLojas] = useState<Loja[]>(LOJAS_INICIAIS);
-  const [usuarios, setUsuarios] = useState<Usuario[]>(USUARIOS_INICIAIS);
-  const [produtos, setProdutos] = useState<Produto[]>(PRODUTOS_INICIAIS);
-  const [clientes] = useState<Cliente[]>(CLIENTES_INICIAIS);
-  const [vendas, setVendas] = useState<Venda[]>(VENDAS_INICIAIS);
-  const [usuarioId, setUsuarioId] = useState<string | null>(lerSessao);
+  const [hoje, setHoje] = useState(hojeEmBrasilia);
+  // undefined = ainda conferindo o login guardado; null = precisa entrar
+  const [sessao, setSessao] = useState<Sessao | null | undefined>(() => (token.ler() ? undefined : null));
+  const [dados, setDados] = useState<Dados | null>(null);
+  const [aviso, setAviso] = useState<Aviso>(null);
   const [selecao, setSelecao] = useState<{ parcela: Parcela; venda: Venda; cliente: Cliente } | null>(null);
 
-  const usuario = usuarios.find((u) => u.id === usuarioId && u.ativo) ?? null;
-  const loja = usuario ? lojas.find((l) => l.id === usuario.lojaId) : undefined;
-
-  const entrar = (email: string, senha: string): string | null => {
-    const u = usuarios.find((x) => x.email.toLowerCase() === email.trim().toLowerCase());
-    if (!u || senha !== SENHA_DEMO) return 'E-mail ou senha incorretos.';
-    if (!u.ativo) return 'Seu acesso foi desativado. Fale com o dono da loja.'; // RN-07
-    const l = lojas.find((x) => x.id === u.lojaId);
-    if (u.perfil !== 'Admin' && l?.statusAssinatura === 'Cancelada')
-      return 'O plano desta loja foi cancelado. Fale com o suporte do RotaCred.'; // RN-05
-    setUsuarioId(u.id);
-    gravarSessao(u.id);
-    return null;
-  };
-
-  const sair = () => {
+  const sair = useCallback(() => {
+    token.gravar(null);
     setSelecao(null);
-    setUsuarioId(null);
-    gravarSessao(null);
+    setDados(null);
+    setSessao(null);
+  }, []);
+
+  useEffect(() => quandoPerderSessao(sair), [sair]);
+
+  // Abriu o app com um login guardado: confere se ainda vale.
+  useEffect(() => {
+    if (sessao !== undefined) return;
+    lerSessao().then(setSessao).catch(() => sair());
+  }, [sessao, sair]);
+
+  const recarregar = useCallback(async () => {
+    if (!sessao) return;
+    try {
+      // A situação da loja pode mudar (ex.: mensalidade atrasou), então a sessão também é relida.
+      const [nova, d] = await Promise.all([lerSessao(), carregar(sessao)]);
+      setSessao(nova);
+      setDados(d);
+      setHoje(hojeEmBrasilia());
+    } catch (e) {
+      setAviso({ tipo: 'erro', texto: mensagem(e) });
+    }
+  }, [sessao]);
+
+  // Carrega na entrada e quando o app volta a aparecer na tela (vendedor que deixou o celular no bolso).
+  const carregou = useRef(false);
+  useEffect(() => {
+    if (!sessao || carregou.current) return;
+    carregou.current = true;
+    recarregar();
+  }, [sessao, recarregar]);
+  useEffect(() => {
+    if (!sessao) carregou.current = false;
+  }, [sessao]);
+  useEffect(() => {
+    const voltar = () => document.visibilityState === 'visible' && recarregar();
+    document.addEventListener('visibilitychange', voltar);
+    return () => document.removeEventListener('visibilitychange', voltar);
+  }, [recarregar]);
+
+  /** Faz a ação na API e recarrega. Devolve a mensagem de erro (ou null), para quem chamou mostrar no lugar certo. */
+  const executar = useCallback(
+    async (acao: () => Promise<unknown>, sucesso?: string): Promise<string | null> => {
+      try {
+        await acao();
+        if (sucesso) setAviso({ tipo: 'ok', texto: sucesso });
+        await recarregar();
+        return null;
+      } catch (e) {
+        const texto = mensagem(e);
+        setAviso({ tipo: 'erro', texto });
+        await recarregar();
+        return texto;
+      }
+    },
+    [recarregar],
+  );
+
+  // Configurações da loja: a tela muda na hora e a API recebe depois de uma pausa na digitação.
+  const espera = useRef<number>();
+  const atualizarLoja = (parcial: Partial<Loja>) => {
+    if (!sessao) return;
+    const loja = { ...sessao.loja, ...parcial };
+    setSessao({ ...sessao, loja });
+    window.clearTimeout(espera.current);
+    espera.current = window.setTimeout(() => executar(() => acoes.salvarConfiguracoes(loja)), 700);
   };
 
-  const atualizarLoja = (id: string, parcial: Partial<Loja>) =>
-    setLojas((ls) => ls.map((l) => (l.id === id ? { ...l, ...parcial } : l)));
-  const alterarProduto = (id: string, f: (p: Produto) => Produto) =>
-    setProdutos((ps) => ps.map((p) => (p.id === id ? f(p) : p)));
-
-  const confirmarPagamento = (parcelaId: string, valor: number, fotoNotinhaUrl?: string) => {
-    setVendas((vs) =>
-      vs.map((v) => {
-        if (!v.parcelas.some((p) => p.id === parcelaId)) return v;
-        const parcelas = v.parcelas.map((p) =>
-          p.id !== parcelaId
-            ? p
-            : {
-                ...p,
-                valorPago: Math.round((p.valorPago + valor) * 100) / 100,
-                pagamentos: [
-                  ...p.pagamentos,
-                  {
-                    id: crypto.randomUUID(),
-                    lojaId: p.lojaId,
-                    parcelaId,
-                    valor,
-                    recebidoEm: new Date().toISOString(),
-                    recebidoPorId: usuario?.id ?? '',
-                    fotoNotinhaUrl,
-                  },
-                ],
-              },
-        );
-        const atualizada = { ...v, parcelas };
-        return { ...atualizada, status: calcularStatusVenda(atualizada) };
-      }),
-    );
-    setSelecao(null);
-  };
-
-  if (!usuario) {
-    return <LoginScreen usuarios={usuarios} lojas={lojas} onEntrar={entrar} senhaDemo={SENHA_DEMO} />;
-  }
-
-  if (usuario.perfil === 'Admin') {
+  if (sessao === null) {
     return (
-      <AdminPanel
-        lojas={lojas}
-        usuarios={usuarios}
-        hoje={hoje}
-        usuarioNome={usuario.nome}
-        onSair={sair}
-        onAtualizarLoja={atualizarLoja}
+      <LoginScreen
+        onEntrar={async (email, senha) => {
+          try {
+            const r = await entrar(email, senha);
+            token.gravar(r.token);
+            setSessao(r.sessao);
+            return null;
+          } catch (e) {
+            return mensagem(e);
+          }
+        }}
       />
     );
   }
 
-  if (!loja) return null;
+  if (sessao === undefined || dados === null) return <Carregando />;
 
-  // RN-02: cada pessoa só enxerga os dados da própria loja
-  const daLoja = <T extends { lojaId: string }>(xs: T[]) => xs.filter((x) => x.lojaId === loja.id);
-  const clientesLoja = daLoja(clientes);
-  const vendasLoja = daLoja(vendas);
+  const { usuario, loja } = sessao;
+  const avisoNaTela = aviso && <Faixa aviso={aviso} onFechar={() => setAviso(null)} />;
 
   const gaveta = (
     <PaymentDrawer
@@ -139,73 +126,99 @@ function App() {
       loja={loja}
       hoje={hoje}
       modoOffline={false}
-      onConfirmarPagamento={confirmarPagamento}
+      onConfirmarPagamento={(parcelaId, valor) => executar(() => acoes.receber(parcelaId, valor), 'Pagamento registrado.')}
     />
   );
   const abrirPagamento = (parcela: Parcela, venda: Venda, cliente: Cliente) => setSelecao({ parcela, venda, cliente });
 
   if (usuario.perfil === 'Vendedor') {
-    // RN-16: o vendedor só vê os próprios clientes
-    const meusClientes = clientesLoja.filter((c) => c.vendedorId === usuario.id);
-    const ids = new Set(meusClientes.map((c) => c.id));
     return (
       <>
         <VendedorApp
           vendedor={usuario}
           loja={loja}
-          clientes={meusClientes}
-          vendas={vendasLoja.filter((v) => ids.has(v.clienteId))}
-          produtos={daLoja(produtos)}
+          clientes={dados.clientes}
+          vendas={dados.vendas}
+          produtos={dados.produtos}
           hoje={hoje}
           onAbrirPagamento={abrirPagamento}
+          onCriarVenda={async (venda) => {
+            const avisos = await acoes.criarVenda(venda);
+            await recarregar();
+            return avisos;
+          }}
+          onCriarCliente={(c) => executar(() => acoes.criarCliente(c), 'Cliente cadastrado.')}
           onSair={sair}
         />
         {gaveta}
+        {avisoNaTela}
       </>
     );
   }
+
+  const produto = (id: string) => dados.produtos.find((p) => p.id === id)!;
+  const usuarioPorId = (id: string) => dados.usuarios.find((u) => u.id === id)!;
 
   return (
     <>
       <OwnerDashboard
         loja={loja}
-        usuarios={daLoja(usuarios)}
-        produtos={daLoja(produtos)}
-        clientes={clientesLoja}
-        vendas={vendasLoja}
+        usuarios={dados.usuarios}
+        produtos={dados.produtos}
+        clientes={dados.clientes}
+        vendas={dados.vendas}
         hoje={hoje}
         usuarioNome={usuario.nome}
         onSair={sair}
         onAbrirPagamento={abrirPagamento}
         onAdicionarProduto={(nome, categoria, preco, estoque, fotoUrl) =>
-          setProdutos((ps) => [
-            ...ps,
-            {
-              id: crypto.randomUUID(),
-              lojaId: loja.id,
-              nome,
-              categoria,
-              preco,
-              estoque,
-              fotoUrl,
-              quantidadeAvariada: 0,
-              cadastradoPorId: usuario.id,
-              ativo: true,
-            },
-          ])
+          executar(() => acoes.criarProduto(dados, nome, categoria, preco, estoque, fotoUrl), 'Produto cadastrado.')
         }
-        onAjustarEstoque={(id, delta) => alterarProduto(id, (p) => ({ ...p, estoque: p.estoque + delta }))}
-        onRegistrarAvaria={(id) =>
-          alterarProduto(id, (p) => ({ ...p, estoque: p.estoque - 1, quantidadeAvariada: p.quantidadeAvariada + 1 }))
-        }
-        onAlternarAtivoProduto={(id) => alterarProduto(id, (p) => ({ ...p, ativo: !p.ativo }))}
-        onAlterarPrecoProduto={(id, preco) => alterarProduto(id, (p) => ({ ...p, preco }))}
-        onAlterarFotoProduto={(id, fotoUrl) => alterarProduto(id, (p) => ({ ...p, fotoUrl }))}
-        onAlternarAtivoUsuario={(id) => setUsuarios((us) => us.map((u) => (u.id === id ? { ...u, ativo: !u.ativo } : u)))}
-        onAtualizarLoja={(parcial) => atualizarLoja(loja.id, parcial)}
+        onAjustarEstoque={(id, delta) => executar(() => acoes.ajustarEstoque(produto(id), delta))}
+        onRegistrarAvaria={(id) => executar(() => acoes.registrarAvaria(id))}
+        onAlternarAtivoProduto={(id) => executar(() => acoes.alternarProduto(produto(id)))}
+        onAlterarPrecoProduto={(id, preco) => executar(() => acoes.alterarPreco(dados, id, preco))}
+        onAlterarFotoProduto={(id, fotoUrl) => executar(() => acoes.alterarFoto(id, fotoUrl))}
+        onAlternarAtivoUsuario={(id) => executar(() => acoes.alternarUsuario(usuarioPorId(id)))}
+        onCriarVendedor={(nome, email, senha) => executar(() => acoes.criarVendedor(nome, email, senha), 'Vendedor cadastrado.')}
+        onAtualizarLoja={atualizarLoja}
       />
       {gaveta}
+      {avisoNaTela}
     </>
+  );
+}
+
+function Carregando() {
+  return (
+    <div className="flex min-h-screen items-center justify-center gap-2 bg-slate-50 text-slate-600">
+      <Loader2 className="h-5 w-5 animate-spin" /> Carregando…
+    </div>
+  );
+}
+
+/** Aviso no rodapé: some sozinho quando é de sucesso. */
+function Faixa({ aviso, onFechar }: { aviso: NonNullable<Aviso>; onFechar: () => void }) {
+  useEffect(() => {
+    if (aviso.tipo !== 'ok') return;
+    const t = window.setTimeout(onFechar, 3000);
+    return () => window.clearTimeout(t);
+  }, [aviso, onFechar]);
+  const erro = aviso.tipo === 'erro';
+  return (
+    <div className="fixed inset-x-0 bottom-20 z-[60] flex justify-center px-4 md:bottom-6" role={erro ? 'alert' : 'status'}>
+      <div
+        className={`flex max-w-md items-start gap-2 rounded-xl px-4 py-3 text-sm font-medium shadow-modal ${
+          erro ? 'bg-red-700 text-white' : 'bg-emerald-700 text-white'
+        }`}
+      >
+        {erro ? <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" /> : <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />}
+        <span className="flex-1">{aviso.texto}</span>
+        <button type="button" onClick={onFechar} aria-label="Fechar aviso" className="-mr-1 rounded p-0.5 hover:bg-white/15">
+          <X className="h-4 w-4" />
+        </button>
+      </div>
+    </div>
   );
 }
 

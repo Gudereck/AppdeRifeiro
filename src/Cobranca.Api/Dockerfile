@@ -16,5 +16,7 @@ COPY --from=build /app .
 # Fuso das lojas (vencimentos e atrasos são calculados no horário de Brasília).
 ENV TZ=America/Sao_Paulo ASPNETCORE_URLS=http://+:8080
 EXPOSE 8080
+# Pasta das fotos (montada como volume no docker-compose).
+RUN mkdir -p /app/arquivos && chown app /app/arquivos
 USER app
 ENTRYPOINT ["dotnet", "Cobranca.Api.dll"]

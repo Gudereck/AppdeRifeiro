@@ -1,33 +1,27 @@
 import React, { useState } from 'react';
-import { AlertCircle, Eye, EyeOff, LogIn, MapPinned } from 'lucide-react';
-import { Loja, Usuario } from '../types/domain';
+import { AlertCircle, Eye, EyeOff, Loader2, LogIn, MapPinned } from 'lucide-react';
 
 interface LoginScreenProps {
-  usuarios: Usuario[];
-  lojas: Loja[];
   /** Devolve uma mensagem de erro, ou null se entrou. */
-  onEntrar: (email: string, senha: string) => string | null;
-  /** Só na demonstração: mostra as contas de exemplo para preencher com um clique. */
-  senhaDemo?: string;
+  onEntrar: (email: string, senha: string) => Promise<string | null>;
 }
 
-const NOME_PERFIL = { Admin: 'Administrador', Dono: 'Dono da loja', Vendedor: 'Vendedor' } as const;
-
-export const LoginScreen: React.FC<LoginScreenProps> = ({ usuarios, lojas, onEntrar, senhaDemo }) => {
+export const LoginScreen: React.FC<LoginScreenProps> = ({ onEntrar }) => {
   const [email, setEmail] = useState('');
   const [senha, setSenha] = useState('');
   const [verSenha, setVerSenha] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
+  const [entrando, setEntrando] = useState(false);
 
-  const entrar = (e: React.FormEvent) => {
+  const entrar = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (entrando) return;
     if (!email.trim() || !senha) return setErro('Preencha o e-mail e a senha.');
-    setErro(onEntrar(email, senha));
+    setEntrando(true);
+    const falha = await onEntrar(email, senha);
+    setEntrando(false); // se entrou, esta tela some
+    setErro(falha);
   };
-
-  const contasDemo = senhaDemo
-    ? usuarios.filter((u) => u.perfil === 'Admin' || u.lojaId === lojas[0]?.id || u.perfil === 'Dono')
-    : [];
 
   return (
     <div className="flex min-h-screen flex-col bg-slate-50 lg:flex-row">
@@ -105,47 +99,14 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ usuarios, lojas, onEnt
 
             <button
               type="submit"
-              className="btn-tactile inline-flex w-full items-center justify-center gap-2 rounded-lg bg-emerald-600 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700"
+              disabled={entrando}
+              className="btn-tactile inline-flex w-full items-center justify-center gap-2 rounded-lg bg-emerald-600 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-70"
             >
-              <LogIn className="h-4 w-4" /> Entrar
+              {entrando ? <Loader2 className="h-4 w-4 animate-spin" /> : <LogIn className="h-4 w-4" />}
+              {entrando ? 'Entrando…' : 'Entrar'}
             </button>
           </form>
 
-          {contasDemo.length > 0 && (
-            <div className="mt-8 rounded-xl border border-dashed border-slate-300 p-4">
-              <p className="text-sm font-semibold text-slate-800">Contas de demonstração</p>
-              <p className="text-xs text-slate-600">
-                Toque para preencher. Senha de todas: <code className="font-semibold">{senhaDemo}</code>
-              </p>
-              <ul className="mt-3 space-y-1">
-                {contasDemo.map((u) => {
-                  const loja = lojas.find((l) => l.id === u.lojaId);
-                  return (
-                    <li key={u.id}>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setEmail(u.email);
-                          setSenha(senhaDemo!);
-                          setErro(null);
-                        }}
-                        className="w-full rounded-lg px-2.5 py-2 text-left hover:bg-slate-100"
-                      >
-                        <span className="block text-sm font-medium text-slate-900">
-                          {NOME_PERFIL[u.perfil]}
-                          {loja ? ` · ${loja.nome}` : ''}
-                        </span>
-                        <span className="block truncate text-xs text-slate-600">
-                          {u.email}
-                          {!u.ativo ? ' (desativado)' : ''}
-                        </span>
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-          )}
         </div>
       </div>
     </div>

@@ -14,6 +14,7 @@ public record ProdutoAlteracao(string Nome, decimal Preco, Guid? CategoriaId, st
 public record QuantidadePedido(int Quantidade);
 public record ContagemPedido(int Contagem);
 public record CategoriaPedido(string Nome);
+public record FotoPedido(string DataUrl);
 public record CategoriaResposta(Guid Id, string Nome);
 public record MovimentoResposta(Guid Id, TipoMovimentoEstoque Tipo, LocalEstoque Local, int Quantidade, Guid UsuarioId,
     Guid? ItemVendaId, Guid? OcorrenciaId, DateTime CriadoEm);
@@ -121,6 +122,31 @@ public static class ProdutosEndpoints
                 var (saida, entrada) = MovimentoEstoque.Avaria(p, pedido.Quantidade, eu.Id);
                 return [saida, entrada];
             }, ct));
+
+        // Foto do produto: o celular reduz a imagem e manda como data URL.
+        dono.MapPost("/produtos/{id:guid}/foto", async (Guid id, FotoPedido pedido, CobrancaDbContext db, Arquivos arquivos, CancellationToken ct) =>
+        {
+            var produto = await db.Produtos.FirstOrDefaultAsync(p => p.Id == id, ct);
+            if (produto is null) return Respostas.NaoEncontrado("Produto");
+            var caminho = await arquivos.SalvarAsync(pedido.DataUrl, ct);
+            if (caminho is null) return Respostas.Regra("RN-09", "Envie uma foto JPG, PNG ou WEBP de até 2 MB.");
+            var antiga = produto.FotoUrl;
+            produto.AlterarFoto(caminho);
+            await db.SaveChangesAsync(ct);
+            arquivos.Apagar(antiga);
+            return Results.Ok((await Montar(db, [produto], ct))[0]);
+        });
+
+        dono.MapDelete("/produtos/{id:guid}/foto", async (Guid id, CobrancaDbContext db, Arquivos arquivos, CancellationToken ct) =>
+        {
+            var produto = await db.Produtos.FirstOrDefaultAsync(p => p.Id == id, ct);
+            if (produto is null) return Respostas.NaoEncontrado("Produto");
+            var antiga = produto.FotoUrl;
+            produto.AlterarFoto(null);
+            await db.SaveChangesAsync(ct);
+            arquivos.Apagar(antiga);
+            return Results.Ok((await Montar(db, [produto], ct))[0]);
+        });
 
         // Histórico de onde cada unidade foi parar.
         dono.MapGet("/produtos/{id:guid}/movimentos", async (Guid id, CobrancaDbContext db, CancellationToken ct) =>
