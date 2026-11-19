@@ -22,15 +22,25 @@ public class CobrancaDbContext(DbContextOptions<CobrancaDbContext> options, ILoj
     public DbSet<Cliente> Clientes => Set<Cliente>();
     public DbSet<Categoria> Categorias => Set<Categoria>();
     public DbSet<Produto> Produtos => Set<Produto>();
+    public DbSet<LocalEstoque> LocaisEstoque => Set<LocalEstoque>();
+    public DbSet<Transferencia> Transferencias => Set<Transferencia>();
     public DbSet<MovimentoEstoque> MovimentosEstoque => Set<MovimentoEstoque>();
     public DbSet<Venda> Vendas => Set<Venda>();
     public DbSet<ItemVenda> ItensVenda => Set<ItemVenda>();
+    public DbSet<Acerto> Acertos => Set<Acerto>();
+    public DbSet<AcertoItem> AcertosItens => Set<AcertoItem>();
     public DbSet<Parcela> Parcelas => Set<Parcela>();
     public DbSet<Pagamento> Pagamentos => Set<Pagamento>();
+    public DbSet<DescontoParcela> DescontosParcela => Set<DescontoParcela>();
     public DbSet<Ocorrencia> Ocorrencias => Set<Ocorrencia>();
     public DbSet<Credito> Creditos => Set<Credito>();
     public DbSet<Rota> Rotas => Set<Rota>();
     public DbSet<ParadaRota> ParadasRota => Set<ParadaRota>();
+    public DbSet<Visita> Visitas => Set<Visita>();
+    public DbSet<Lembrete> Lembretes => Set<Lembrete>();
+    public DbSet<CategoriaDespesa> CategoriasDespesa => Set<CategoriaDespesa>();
+    public DbSet<Despesa> Despesas => Set<Despesa>();
+    public DbSet<Fechamento> Fechamentos => Set<Fechamento>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder builder)
     {
@@ -39,9 +49,11 @@ public class CobrancaDbContext(DbContextOptions<CobrancaDbContext> options, ILoj
 
         // Enums gravados como texto: legível no banco e não quebra se a ordem mudar.
         builder.Properties<PerfilUsuario>().HaveConversion<string>().HaveMaxLength(20);
-        builder.Properties<FrequenciaParcelas>().HaveConversion<string>().HaveMaxLength(20);
+        builder.Properties<ModalidadeVenda>().HaveConversion<string>().HaveMaxLength(20);
+        builder.Properties<FormaPagamento>().HaveConversion<string>().HaveMaxLength(20);
+        builder.Properties<TipoLocalEstoque>().HaveConversion<string>().HaveMaxLength(20);
         builder.Properties<TipoMovimentoEstoque>().HaveConversion<string>().HaveMaxLength(20);
-        builder.Properties<LocalEstoque>().HaveConversion<string>().HaveMaxLength(20);
+        builder.Properties<ResultadoVisita>().HaveConversion<string>().HaveMaxLength(20);
         builder.Properties<TipoOcorrencia>().HaveConversion<string>().HaveMaxLength(30);
         builder.Properties<AcertoOcorrencia>().HaveConversion<string>().HaveMaxLength(20);
     }

@@ -25,6 +25,8 @@ public class Cliente : EntidadeDaLoja
 {
     public string Nome { get; private set; } = "";
     public string Telefone { get; private set; } = "";
+    /// <summary>Opcional; quando informado, único na loja (evita cadastro repetido).</summary>
+    public string? Cpf { get; private set; }
     public Endereco Endereco { get; private set; } = null!;
 
     /// <summary>RN-15: sem localização, o cliente fica fora da rota.</summary>
@@ -52,6 +54,13 @@ public class Cliente : EntidadeDaLoja
     }
 
     public bool TemLocalizacao => Latitude.HasValue && Longitude.HasValue;
+
+    public void DefinirCpf(string? cpf)
+    {
+        var digitos = cpf is null ? "" : new string(cpf.Where(char.IsDigit).ToArray());
+        Exigir(digitos.Length is 0 or 11, "RN-14", "O CPF tem 11 dígitos.");
+        Cpf = digitos.Length == 0 ? null : digitos;
+    }
 
     public void DefinirLocalizacao(double latitude, double longitude)
     {

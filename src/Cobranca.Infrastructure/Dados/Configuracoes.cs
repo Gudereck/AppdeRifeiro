@@ -32,6 +32,7 @@ internal class LojaConfig : IEntityTypeConfiguration<Loja>
         e.Property(x => x.CriadaEm).HasColumnType("timestamp with time zone");
         e.Property(x => x.PercentualMulta).HasPrecision(5, 2);
         e.Property(x => x.PercentualJurosMensal).HasPrecision(5, 2);
+        e.Property(x => x.ChavePix).HasMaxLength(100);
         e.ToTable(t =>
         {
             t.HasCheckConstraint("CK_Lojas_Multa", "\"PercentualMulta\" BETWEEN 0 AND 2"); // RN-30
@@ -96,6 +97,7 @@ internal class UsuarioConfig : IEntityTypeConfiguration<Usuario>
         e.HasIndex(x => x.Email).IsUnique(); // único no sistema todo: o login não pede a loja
         e.Property(x => x.SenhaHash).HasMaxLength(200).IsRequired();
         e.Property(x => x.PartidaEndereco).HasMaxLength(300);
+        e.Property(x => x.ChavePix).HasMaxLength(100);
         e.ToTable(t =>
         {
             t.HasCheckConstraint("CK_Usuarios_Expediente", "\"FimExpediente\" > \"InicioExpediente\"");
@@ -110,6 +112,8 @@ internal class ClienteConfig : IEntityTypeConfiguration<Cliente>
     {
         e.Property(x => x.Nome).HasMaxLength(200).IsRequired();
         e.Property(x => x.Telefone).HasMaxLength(30).IsRequired();
+        e.Property(x => x.Cpf).HasMaxLength(11).IsFixedLength();
+        e.HasIndex(x => new { x.LojaId, x.Cpf }).IsUnique().HasFilter("\"Cpf\" IS NOT NULL");
         e.ComplexProperty(x => x.Endereco, en =>
         {
             en.Property(a => a.Logradouro).HasColumnName("Logradouro").HasMaxLength(200).IsRequired();
@@ -155,6 +159,39 @@ internal class ProdutoConfig : IEntityTypeConfiguration<Produto>
     }
 }
 
+internal class LocalEstoqueConfig : IEntityTypeConfiguration<LocalEstoque>
+{
+    public void Configure(EntityTypeBuilder<LocalEstoque> e)
+    {
+        e.Property(x => x.Nome).HasMaxLength(100).IsRequired();
+        e.HasOne<Usuario>().WithMany()
+            .HasForeignKey(x => new { x.LojaId, x.ResponsavelId }).HasPrincipalKey(u => new { u.LojaId, u.Id })
+            .OnDelete(DeleteBehavior.Restrict);
+        e.HasIndex(x => new { x.LojaId, x.ResponsavelId }).IsUnique().HasFilter("\"ResponsavelId\" IS NOT NULL"); // um estoque por vendedor
+        e.HasIndex(x => x.LojaId).IsUnique().HasFilter("\"Tipo\" = 'Avariados'").HasDatabaseName("IX_LocaisEstoque_UmAvariadosPorLoja");
+        e.ToTable(t => t.HasCheckConstraint("CK_LocaisEstoque_Responsavel",
+            "(\"Tipo\" = 'Vendedor') = (\"ResponsavelId\" IS NOT NULL)"));
+    }
+}
+
+internal class TransferenciaConfig : IEntityTypeConfiguration<Transferencia>
+{
+    public void Configure(EntityTypeBuilder<Transferencia> e)
+    {
+        e.Property(x => x.RealizadaEm).HasColumnType("timestamp with time zone");
+        e.HasOne<LocalEstoque>().WithMany()
+            .HasForeignKey(x => new { x.LojaId, x.OrigemId }).HasPrincipalKey(l => new { l.LojaId, l.Id })
+            .OnDelete(DeleteBehavior.Restrict);
+        e.HasOne<LocalEstoque>().WithMany()
+            .HasForeignKey(x => new { x.LojaId, x.DestinoId }).HasPrincipalKey(l => new { l.LojaId, l.Id })
+            .OnDelete(DeleteBehavior.Restrict);
+        e.HasOne<Usuario>().WithMany()
+            .HasForeignKey(x => new { x.LojaId, x.RealizadaPorId }).HasPrincipalKey(u => new { u.LojaId, u.Id })
+            .OnDelete(DeleteBehavior.Restrict);
+        e.ToTable(t => t.HasCheckConstraint("CK_Transferencias_Locais", "\"OrigemId\" <> \"DestinoId\""));
+    }
+}
+
 internal class MovimentoEstoqueConfig : IEntityTypeConfiguration<MovimentoEstoque>
 {
     public void Configure(EntityTypeBuilder<MovimentoEstoque> e)
@@ -162,18 +199,32 @@ internal class MovimentoEstoqueConfig : IEntityTypeConfiguration<MovimentoEstoqu
         e.HasOne<Produto>().WithMany()
             .HasForeignKey(x => new { x.LojaId, x.ProdutoId }).HasPrincipalKey(p => new { p.LojaId, p.Id })
             .OnDelete(DeleteBehavior.Restrict);
+        e.HasOne<LocalEstoque>().WithMany()
+            .HasForeignKey(x => new { x.LojaId, x.LocalId }).HasPrincipalKey(l => new { l.LojaId, l.Id })
+            .OnDelete(DeleteBehavior.Restrict);
         e.HasOne<ItemVenda>().WithMany()
             .HasForeignKey(x => new { x.LojaId, x.ItemVendaId }).HasPrincipalKey(i => new { i.LojaId, i.Id })
             .OnDelete(DeleteBehavior.Restrict);
+        e.HasOne<Acerto>().WithMany()
+            .HasForeignKey(x => new { x.LojaId, x.AcertoId }).HasPrincipalKey(a => new { a.LojaId, a.Id })
+            .OnDelete(DeleteBehavior.Restrict);
         e.HasOne<Ocorrencia>().WithMany()
             .HasForeignKey(x => new { x.LojaId, x.OcorrenciaId }).HasPrincipalKey(o => new { o.LojaId, o.Id })
+            .OnDelete(DeleteBehavior.Restrict);
+        e.HasOne<Transferencia>().WithMany()
+            .HasForeignKey(x => new { x.LojaId, x.TransferenciaId }).HasPrincipalKey(t => new { t.LojaId, t.Id })
             .OnDelete(DeleteBehavior.Restrict);
         e.HasOne<Usuario>().WithMany()
             .HasForeignKey(x => new { x.LojaId, x.UsuarioId }).HasPrincipalKey(u => new { u.LojaId, u.Id })
             .OnDelete(DeleteBehavior.Restrict);
         e.HasIndex(x => x.ItemVendaId).IsUnique().HasFilter("\"ItemVendaId\" IS NOT NULL"); // uma saída por item
-        e.HasIndex(x => new { x.LojaId, x.ProdutoId, x.Local }); // soma do saldo
-        e.ToTable(t => t.HasCheckConstraint("CK_MovimentosEstoque_Quantidade", "\"Quantidade\" <> 0"));
+        e.HasIndex(x => new { x.LojaId, x.LocalId, x.ProdutoId }); // soma do saldo
+        e.ToTable(t =>
+        {
+            t.HasCheckConstraint("CK_MovimentosEstoque_Quantidade", "\"Quantidade\" <> 0");
+            t.HasCheckConstraint("CK_MovimentosEstoque_UmaOrigem",
+                "num_nonnulls(\"ItemVendaId\", \"AcertoId\", \"OcorrenciaId\", \"TransferenciaId\") <= 1");
+        });
     }
 }
 
@@ -184,9 +235,14 @@ internal class VendaConfig : IEntityTypeConfiguration<Venda>
     public void Configure(EntityTypeBuilder<Venda> e)
     {
         e.Property(x => x.CriadaEm).HasColumnType("timestamp with time zone");
+        e.Property(x => x.AssinaturaClienteUrl).HasMaxLength(500);
         e.HasOne<Cliente>().WithMany()
             .HasForeignKey(x => new { x.LojaId, x.ClienteId }).HasPrincipalKey(c => new { c.LojaId, c.Id })
             .OnDelete(DeleteBehavior.Restrict);
+        e.HasOne(x => x.Acerto).WithOne()
+            .HasForeignKey<Acerto>(a => new { a.LojaId, a.VendaId }).HasPrincipalKey<Venda>(v => new { v.LojaId, v.Id })
+            .OnDelete(DeleteBehavior.Restrict);
+        e.HasIndex(x => new { x.LojaId, x.PrevisaoAcerto }).HasFilter("\"PrevisaoAcerto\" IS NOT NULL"); // acertos a fazer
         e.HasOne<Usuario>().WithMany()
             .HasForeignKey(x => new { x.LojaId, x.VendedorId }).HasPrincipalKey(u => new { u.LojaId, u.Id })
             .OnDelete(DeleteBehavior.Restrict);
@@ -201,7 +257,52 @@ internal class VendaConfig : IEntityTypeConfiguration<Venda>
         e.Ignore(x => x.Total);
         e.Ignore(x => x.ValorParcelado);
         e.Ignore(x => x.Situacao);
-        e.ToTable(t => t.HasCheckConstraint("CK_Vendas_Entrada", "\"Entrada\" >= 0"));
+        e.ToTable(t =>
+        {
+            t.HasCheckConstraint("CK_Vendas_Entrada", "\"Entrada\" >= 0");
+            // Consignado tem data de acerto e não tem entrada; crediário é o contrário.
+            t.HasCheckConstraint("CK_Vendas_Modalidade",
+                "(\"Modalidade\" = 'Consignado' AND \"PrevisaoAcerto\" IS NOT NULL AND \"Entrada\" = 0) OR " +
+                "(\"Modalidade\" = 'Crediario' AND \"PrevisaoAcerto\" IS NULL)");
+        });
+    }
+}
+
+internal class AcertoConfig : IEntityTypeConfiguration<Acerto>
+{
+    public void Configure(EntityTypeBuilder<Acerto> e)
+    {
+        e.Property(x => x.RealizadoEm).HasColumnType("timestamp with time zone");
+        e.Property(x => x.AssinaturaClienteUrl).HasMaxLength(500);
+        e.HasOne<Usuario>().WithMany()
+            .HasForeignKey(x => new { x.LojaId, x.RealizadoPorId }).HasPrincipalKey(u => new { u.LojaId, u.Id })
+            .OnDelete(DeleteBehavior.Restrict);
+        e.HasMany(x => x.Itens).WithOne()
+            .HasForeignKey(i => new { i.LojaId, i.AcertoId }).HasPrincipalKey(a => new { a.LojaId, a.Id })
+            .OnDelete(DeleteBehavior.Cascade);
+        e.Navigation(x => x.Itens).UsePropertyAccessMode(PropertyAccessMode.Field);
+        e.Ignore(x => x.ValorVendido);
+        e.Ignore(x => x.ValorAPagar);
+        e.Ignore(x => x.Eficiencia);
+        e.ToTable(t => t.HasCheckConstraint("CK_Acertos_Desconto", "\"Desconto\" >= 0"));
+    }
+}
+
+internal class AcertoItemConfig : IEntityTypeConfiguration<AcertoItem>
+{
+    public void Configure(EntityTypeBuilder<AcertoItem> e)
+    {
+        e.ToTable("AcertosItens");
+        e.HasOne(x => x.Item).WithMany()
+            .HasForeignKey(x => new { x.LojaId, x.ItemVendaId }).HasPrincipalKey(i => new { i.LojaId, i.Id })
+            .OnDelete(DeleteBehavior.Restrict);
+        e.HasIndex(x => new { x.AcertoId, x.ItemVendaId }).IsUnique();
+        e.Ignore(x => x.QuantidadeDevolvida);
+        e.ToTable(t =>
+        {
+            t.HasCheckConstraint("CK_AcertosItens_Vendida", "\"QuantidadeVendida\" >= 0");
+            t.HasCheckConstraint("CK_AcertosItens_Brinde", "\"QuantidadeBrinde\" >= 0");
+        });
     }
 }
 
@@ -235,16 +336,41 @@ internal class ParcelaConfig : IEntityTypeConfiguration<Parcela>
             .HasForeignKey(p => new { p.LojaId, p.ParcelaId }).HasPrincipalKey(p => new { p.LojaId, p.Id })
             .OnDelete(DeleteBehavior.Restrict);
         e.Navigation(x => x.Pagamentos).UsePropertyAccessMode(PropertyAccessMode.Field);
+        e.HasMany(x => x.Descontos).WithOne()
+            .HasForeignKey(d => new { d.LojaId, d.ParcelaId }).HasPrincipalKey(p => new { p.LojaId, p.Id })
+            .OnDelete(DeleteBehavior.Restrict);
+        e.Navigation(x => x.Descontos).UsePropertyAccessMode(PropertyAccessMode.Field);
+        e.Property(x => x.PerdaRegistradaEm).HasColumnType("timestamp with time zone");
+        e.HasOne<Usuario>().WithMany()
+            .HasForeignKey(x => new { x.LojaId, x.PerdaRegistradaPorId }).HasPrincipalKey(u => new { u.LojaId, u.Id })
+            .OnDelete(DeleteBehavior.Restrict);
         e.HasIndex(x => new { x.VendaId, x.Numero }).IsUnique();
         e.HasIndex(x => new { x.LojaId, x.Vencimento }); // rota do dia e atrasadas
         e.Ignore(x => x.ValorPago);
+        e.Ignore(x => x.ValorDescontado);
         e.Ignore(x => x.Saldo);
+        e.Ignore(x => x.Perdida);
         e.Ignore(x => x.Status);
         e.ToTable(t =>
         {
             t.HasCheckConstraint("CK_Parcelas_Valor", "\"Valor\" > 0");
             t.HasCheckConstraint("CK_Parcelas_Numero", "\"Numero\" BETWEEN 1 AND 12");
+            t.HasCheckConstraint("CK_Parcelas_Perda", "(\"PerdaRegistradaEm\" IS NULL) = (\"PerdaRegistradaPorId\" IS NULL)");
         });
+    }
+}
+
+internal class DescontoParcelaConfig : IEntityTypeConfiguration<DescontoParcela>
+{
+    public void Configure(EntityTypeBuilder<DescontoParcela> e)
+    {
+        e.ToTable("DescontosParcela");
+        e.Property(x => x.Motivo).HasMaxLength(300).IsRequired();
+        e.Property(x => x.ConcedidoEm).HasColumnType("timestamp with time zone");
+        e.HasOne<Usuario>().WithMany()
+            .HasForeignKey(x => new { x.LojaId, x.ConcedidoPorId }).HasPrincipalKey(u => new { u.LojaId, u.Id })
+            .OnDelete(DeleteBehavior.Restrict);
+        e.ToTable(t => t.HasCheckConstraint("CK_DescontosParcela_Valor", "\"Valor\" > 0"));
     }
 }
 
@@ -334,5 +460,94 @@ internal class ParadaRotaConfig : IEntityTypeConfiguration<ParadaRota>
         e.HasIndex(x => new { x.RotaId, x.Ordem }).IsUnique();
         e.HasIndex(x => new { x.RotaId, x.ClienteId }).IsUnique(); // RN-34
         e.ToTable(t => t.HasCheckConstraint("CK_ParadasRota_Ordem", "\"Ordem\" >= 1"));
+    }
+}
+
+internal class VisitaConfig : IEntityTypeConfiguration<Visita>
+{
+    public void Configure(EntityTypeBuilder<Visita> e)
+    {
+        e.Property(x => x.RealizadaEm).HasColumnType("timestamp with time zone");
+        e.Property(x => x.Observacao).HasMaxLength(500);
+        e.HasOne<Usuario>().WithMany()
+            .HasForeignKey(x => new { x.LojaId, x.VendedorId }).HasPrincipalKey(u => new { u.LojaId, u.Id })
+            .OnDelete(DeleteBehavior.Restrict);
+        e.HasOne<Cliente>().WithMany()
+            .HasForeignKey(x => new { x.LojaId, x.ClienteId }).HasPrincipalKey(c => new { c.LojaId, c.Id })
+            .OnDelete(DeleteBehavior.Restrict);
+        e.HasOne<ParadaRota>().WithMany()
+            .HasForeignKey(x => new { x.LojaId, x.ParadaRotaId }).HasPrincipalKey(p => new { p.LojaId, p.Id })
+            .OnDelete(DeleteBehavior.Restrict);
+        e.HasIndex(x => new { x.LojaId, x.ClienteId, x.RealizadaEm }); // histórico do cliente
+        e.ToTable(t =>
+        {
+            t.HasCheckConstraint("CK_Visitas_Localizacao", "(\"Latitude\" IS NULL) = (\"Longitude\" IS NULL)");
+            t.HasCheckConstraint("CK_Visitas_Prazo", "\"Resultado\" <> 'PediuPrazo' OR \"VoltarEm\" IS NOT NULL");
+        });
+    }
+}
+
+// ---------------------------------------------------------------- Operação do vendedor
+
+internal class LembreteConfig : IEntityTypeConfiguration<Lembrete>
+{
+    public void Configure(EntityTypeBuilder<Lembrete> e)
+    {
+        e.Property(x => x.Texto).HasMaxLength(500).IsRequired();
+        e.Property(x => x.Quando).HasColumnType("timestamp with time zone");
+        e.Property(x => x.ConcluidoEm).HasColumnType("timestamp with time zone");
+        e.HasOne<Usuario>().WithMany()
+            .HasForeignKey(x => new { x.LojaId, x.UsuarioId }).HasPrincipalKey(u => new { u.LojaId, u.Id })
+            .OnDelete(DeleteBehavior.Restrict);
+        e.HasOne<Cliente>().WithMany()
+            .HasForeignKey(x => new { x.LojaId, x.ClienteId }).HasPrincipalKey(c => new { c.LojaId, c.Id })
+            .OnDelete(DeleteBehavior.Restrict);
+        e.HasOne<Parcela>().WithMany()
+            .HasForeignKey(x => new { x.LojaId, x.ParcelaId }).HasPrincipalKey(p => new { p.LojaId, p.Id })
+            .OnDelete(DeleteBehavior.Restrict);
+        e.HasIndex(x => new { x.UsuarioId, x.Quando }).HasFilter("\"ConcluidoEm\" IS NULL"); // agenda pendente
+    }
+}
+
+internal class CategoriaDespesaConfig : IEntityTypeConfiguration<CategoriaDespesa>
+{
+    public void Configure(EntityTypeBuilder<CategoriaDespesa> e)
+    {
+        e.ToTable("CategoriasDespesa");
+        e.Property(x => x.Nome).HasMaxLength(100).IsRequired();
+        e.HasIndex(x => new { x.LojaId, x.Nome }).IsUnique();
+    }
+}
+
+internal class DespesaConfig : IEntityTypeConfiguration<Despesa>
+{
+    public void Configure(EntityTypeBuilder<Despesa> e)
+    {
+        e.Property(x => x.Descricao).HasMaxLength(300);
+        e.Property(x => x.FotoComprovanteUrl).HasMaxLength(500);
+        e.HasOne<Usuario>().WithMany()
+            .HasForeignKey(x => new { x.LojaId, x.UsuarioId }).HasPrincipalKey(u => new { u.LojaId, u.Id })
+            .OnDelete(DeleteBehavior.Restrict);
+        e.HasOne<CategoriaDespesa>().WithMany()
+            .HasForeignKey(x => new { x.LojaId, x.CategoriaId }).HasPrincipalKey(c => new { c.LojaId, c.Id })
+            .OnDelete(DeleteBehavior.Restrict);
+        e.HasIndex(x => new { x.LojaId, x.UsuarioId, x.Data });
+        e.ToTable(t => t.HasCheckConstraint("CK_Despesas_Valor", "\"Valor\" > 0"));
+    }
+}
+
+internal class FechamentoConfig : IEntityTypeConfiguration<Fechamento>
+{
+    public void Configure(EntityTypeBuilder<Fechamento> e)
+    {
+        e.Property(x => x.FechadoEm).HasColumnType("timestamp with time zone");
+        e.HasOne<Usuario>().WithMany()
+            .HasForeignKey(x => new { x.LojaId, x.VendedorId }).HasPrincipalKey(u => new { u.LojaId, u.Id })
+            .OnDelete(DeleteBehavior.Restrict);
+        e.HasOne<Usuario>().WithMany()
+            .HasForeignKey(x => new { x.LojaId, x.FechadoPorId }).HasPrincipalKey(u => new { u.LojaId, u.Id })
+            .OnDelete(DeleteBehavior.Restrict);
+        e.HasIndex(x => new { x.VendedorId, x.Fim });
+        e.ToTable(t => t.HasCheckConstraint("CK_Fechamentos_Periodo", "\"Fim\" >= \"Inicio\""));
     }
 }

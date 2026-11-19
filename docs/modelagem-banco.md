@@ -1,93 +1,125 @@
 # Modelagem do banco (normalizada até a 3ª forma normal)
 
 Banco: PostgreSQL, via EF Core. Cada regra RN-xx citada aqui está no doc "Regras de negócio: Sistema de Vendas e Cobrança".
+São 28 tabelas, 47 chaves estrangeiras compostas por loja e 38 restrições CHECK.
 
-## Resumo das decisões
+## Os dois jeitos de vender
 
-| Forma normal | Problema no modelo anterior | Correção |
+| | Crediário | Consignado |
+|---|---|---|
+| Na porta do cliente | Venda fechada: itens, entrada e parcelas | A mercadoria fica com o cliente até a data de acerto |
+| Depois | Cobra as parcelas | **Acerto**: o que o cliente ficou, o que ganhou de brinde e o que devolveu |
+| Dívida | As parcelas | O valor do acerto vira parcela(s); a primeira vence no dia do acerto |
+| Estoque | Sai do estoque do vendedor na venda | Sai na entrega; o devolvido volta no acerto |
+
+**A cobrança é uma só.** Nos dois casos, o que o cliente deve é uma `Parcela`. Por isso a rota, o atraso, os pagamentos (PIX, dinheiro, cartão, cheque), os descontos e a perda (calote) funcionam igual para os dois.
+
+## Resumo das decisões de normalização
+
+| Forma normal | Problema | Correção |
 |---|---|---|
 | 1FN: valores atômicos | `Cliente.Endereco` guardava rua, número, complemento e bairro num texto só | Endereço em colunas: `Logradouro`, `Numero`, `Complemento`, `Bairro`, `Cidade`, `UF`, `Cep`, `Referencia` |
-| 1FN | Categoria do produto como texto livre (repetida e com grafias diferentes) | Tabela `Categorias` |
-| 2FN: sem dependência parcial | Nenhuma violação (todas as chaves são simples) | Mantido. Itens e parcelas ganharam chaves únicas naturais (`VendaId + ProdutoId`, `VendaId + Numero`) |
-| 3FN: sem dados derivados | `Parcela.ValorPago` = soma dos pagamentos | Coluna removida; calculada pelos `Pagamentos` |
-| 3FN | `Venda.Status` (Ativa/Quitada/Devolvida) = derivado das parcelas e devoluções | Coluna removida; calculado |
-| 3FN | `Loja.StatusAssinatura` = derivado do teste, das mensalidades e do cancelamento | Tabelas `Planos`, `Assinaturas`, `Mensalidades`; situação calculada |
-| 3FN | `Produto.Estoque` e `QuantidadeAvariada` = saldos de entradas e saídas | Tabela `MovimentosEstoque`; saldo = soma dos movimentos (também vira histórico) |
-| Estrutura | Administrador do sistema não cabia (todo usuário exige loja) | Tabela própria `Administradores`, fora das lojas |
-| Estrutura | Nada impedia ligar uma venda a um cliente ou vendedor de outra loja | Chaves estrangeiras compostas `(LojaId, Id)` |
-| Estrutura | Faltavam rota (RN-38/39) e trocas/créditos (seção 9) | `Rotas`, `ParadasRota`, `Ocorrencias`, `Creditos` |
+| 1FN | Categoria do produto como texto livre | Tabela `Categorias` (e `CategoriasDespesa` para despesas) |
+| 1FN | Pagamento em várias formas num registro só | Um `Pagamento` por forma (PIX + dinheiro = 2 registros) |
+| 2FN | Nenhuma violação (chaves simples) | Chaves únicas naturais: `(VendaId, ProdutoId)`, `(VendaId, Numero)`, `(AcertoId, ItemVendaId)`, `(RotaId, Ordem)` |
+| 3FN: sem dados derivados | `Parcela.ValorPago`, saldo e status | Calculados de `Pagamentos` e `DescontosParcela` |
+| 3FN | `Venda.Status` | Calculado (aguardando acerto, ativa, quitada, devolvida) |
+| 3FN | `Venda.Frequencia` repetida | Removida: as datas das parcelas já dizem o intervalo |
+| 3FN | Situação da assinatura da loja | Calculada de `Assinaturas` e `Mensalidades` |
+| 3FN | Estoque e avariados guardados no produto | Saldos calculados de `MovimentosEstoque` por local |
+| 3FN | Quantidade devolvida e valores do acerto | Calculados: devolvido = deixado − vendido − brinde |
+| 3FN | Totais do fechamento | Calculados dos lançamentos do período, que ficam travados |
+| Estrutura | Administrador do sistema sem lugar | Tabela `Administradores`, fora das lojas |
+| Estrutura | Nada impedia misturar lojas | Chaves estrangeiras compostas `(LojaId, Id)` |
 
 ## Desnormalizações mantidas de propósito
 
-Cada uma tem motivo e uma trava no banco que impede que fique inconsistente.
-
-1. **`LojaId` nas tabelas filhas** (itens, parcelas, pagamentos etc.). Daria para descobrir pela venda, mas o filtro por loja (RN-02) precisa dele em toda consulta. A trava: a chave estrangeira é composta `(LojaId, VendaId) → Vendas(LojaId, Id)`, então o banco recusa um `LojaId` diferente do pai.
-2. **`ItemVenda.PrecoUnitario`**. É o preço *no momento da venda* (RN-17), um fato da venda e não uma cópia do produto.
-3. **`Mensalidade.Valor`**. É o valor cobrado naquele mês. Se o preço do plano mudar, as mensalidades antigas não mudam.
-4. **`Cidade` e `UF` junto do `Cep`**. Em teoria o CEP determina a cidade, mas o CEP é opcional e não temos uma tabela de CEPs. Quando tiver, isso pode ser revisto.
-5. **`ParadaRota.ChegadaPrevista` e `Rota.DistanciaKm`**. São o resultado do cálculo da rota naquele dia (RN-39), guardados como foram gerados.
+1. **`LojaId` nas tabelas filhas**: necessário para o filtro por loja (RN-02). A chave estrangeira composta `(LojaId, PaiId) → Pai(LojaId, Id)` impede que seja diferente do pai.
+2. **`ItemVenda.PrecoUnitario`**: o preço no momento da venda (RN-17), um fato da venda. O acerto usa esse mesmo preço.
+3. **`Ocorrencia.PrecoNovo`**: o preço do produto novo no momento da troca.
+4. **`Mensalidade.Valor`**: o valor cobrado naquele mês, mesmo que o plano mude depois.
+5. **`Cidade` e `UF` junto do `Cep`**: o CEP é opcional e não há tabela de CEPs.
+6. **`ParadaRota.ChegadaPrevista` e `Rota.DistanciaKm`**: o resultado do cálculo da rota, guardado como foi gerado (RN-39).
 
 ## Tabelas
 
-Toda tabela de loja tem `Id uuid` (gerado no celular quando é criado offline, RN-40), `LojaId` e uma chave alternativa `(LojaId, Id)` que as filhas usam.
-Tabelas que o celular altera têm `CriadoEm`, `AtualizadoEm` e uma versão de linha (`xmin`) para a sincronização (RN-42 e RN-44).
+Toda tabela de loja tem `Id uuid` (pode ser gerado no celular, RN-40), `LojaId`, a chave alternativa `(LojaId, Id)`, `CriadoEm`, `AtualizadoEm` e a versão de linha (`xmin`) usada na sincronização (RN-42/44).
 
 ### Plataforma (sem LojaId)
 
 | Tabela | Colunas principais | Restrições |
 |---|---|---|
 | `Planos` | Nome, ValorMensal, Ativo | ValorMensal ≥ 0 |
-| `Lojas` | NomeFantasia, Documento, Telefone, Cidade, UF, CriadaEm, MultaEJurosAtivos, PercentualMulta, PercentualJurosMensal, MinutosPorVisita | Documento único; multa 0–2% (RN-30); minutos > 0 |
-| `Assinaturas` | LojaId, PlanoId, Inicio, FimTeste, DiaVencimento, CanceladaEm | Uma assinatura aberta por loja; dia 1–28 |
-| `Mensalidades` | AssinaturaId, Competencia, Vencimento, Valor, PagaEm | Única por (AssinaturaId, Competencia); valor ≥ 0 |
+| `Lojas` | NomeFantasia, Documento, Telefone, Cidade, UF, CriadaEm, MultaEJurosAtivos, PercentualMulta, PercentualJurosMensal, MinutosPorVisita, ChavePix | Documento único; multa 0–2% (RN-30) |
+| `Assinaturas` | LojaId, PlanoId, Inicio, FimTeste, DiaVencimento, CanceladaEm | Uma aberta por loja; dia 1–28 |
+| `Mensalidades` | AssinaturaId, Competencia, Vencimento, Valor, PagaEm | Única por (AssinaturaId, Competencia) |
 | `Administradores` | Nome, Email, SenhaHash, Ativo | Email único |
 
-Situação da loja (calculada, RN-03): **Cancelada** se a assinatura tem `CanceladaEm`; **EmTeste** se hoje ≤ `FimTeste`; **Atrasada** se há mensalidade vencida sem `PagaEm`; senão **Ativa**.
+Situação da loja (RN-03): **Cancelada** se tem `CanceladaEm`; **EmTeste** até `FimTeste`; **Atrasada** se há mensalidade vencida sem `PagaEm`; senão **Ativa**.
 
-### Pessoas
+### Pessoas e clientes
 
 | Tabela | Colunas principais | Restrições |
 |---|---|---|
-| `Usuarios` | LojaId, Nome, Email, SenhaHash, Perfil (Dono/Vendedor), Ativo, InicioExpediente, FimExpediente, PartidaLatitude, PartidaLongitude, PartidaEndereco | Email único no sistema todo (login sem escolher loja); fim do expediente > início |
-| `Clientes` | LojaId, VendedorId, Nome, Telefone, Logradouro, Numero, Complemento, Bairro, Cidade, UF, Cep, Referencia, Latitude, Longitude | (LojaId, VendedorId) → Usuarios; latitude e longitude juntas ou nenhuma |
+| `Usuarios` | LojaId, Nome, Email, SenhaHash, Perfil (Dono/Vendedor), Ativo, expediente, ponto de partida, ChavePix | Email único no sistema todo |
+| `Clientes` | LojaId, VendedorId, Nome, Telefone, Cpf, endereço em colunas, Latitude, Longitude | CPF único na loja (quando informado); latitude e longitude juntas |
 
 ### Catálogo e estoque
 
 | Tabela | Colunas principais | Restrições |
 |---|---|---|
-| `Categorias` | LojaId, Nome | Única por (LojaId, Nome) |
-| `Produtos` | LojaId, CategoriaId, Nome, Preco, FotoUrl, CadastradoPorId, Ativo | Preco > 0 (RN-09) |
-| `MovimentosEstoque` | LojaId, ProdutoId, Tipo, Local, Quantidade, ItemVendaId, OcorrenciaId, UsuarioId, CriadoEm | Quantidade ≠ 0; um movimento de venda por item |
+| `Categorias` | LojaId, Nome | Única por loja |
+| `Produtos` | LojaId, CategoriaId, Nome, Preco, FotoUrl, CadastradoPorId, Ativo | Preco > 0 |
+| `LocaisEstoque` | LojaId, Nome, Tipo (Deposito / Vendedor / Avariados), ResponsavelId, Ativo | Tipo Vendedor ⇔ tem responsável; um estoque por vendedor; um local de avariados por loja |
+| `Transferencias` | LojaId, OrigemId, DestinoId, RealizadaEm, RealizadaPorId | Origem ≠ destino |
+| `MovimentosEstoque` | LojaId, ProdutoId, LocalId, Tipo, Quantidade, UsuarioId, e no máximo uma origem: ItemVendaId, AcertoId, OcorrenciaId ou TransferenciaId | Quantidade ≠ 0; uma saída por item de venda |
 
-`Tipo`: Entrada, Venda, Devolucao, Troca, Avaria, Ajuste. `Local`: Disponivel ou Avariado (RN-48).
-Estoque disponível = soma de `Quantidade` com Local = Disponivel (pode ficar negativo, RN-12).
+Saldo de um produto num local = soma de `Quantidade` dos movimentos daquele local (pode ficar negativo, RN-12). O estoque do vendedor é o que ele leva no carro. O depósito abastece os vendedores por transferência.
 
-Quem acessa: o dono lê e altera; o **vendedor lê** o catálogo e o estoque da loja inteira (para saber o que oferecer), mas não altera preço nem estoque. As saídas por venda e as trocas que ele registra geram movimentos automaticamente.
+Quem acessa: o dono lê e altera tudo. O **vendedor lê** o catálogo e o estoque da loja (o próprio e o do depósito), mas não altera preço nem estoque. As vendas, acertos e trocas que ele registra geram os movimentos automaticamente.
 
 ### Vendas e cobrança
 
 | Tabela | Colunas principais | Restrições |
 |---|---|---|
-| `Vendas` | LojaId, ClienteId, VendedorId, CriadaEm, Entrada, Frequencia | Entrada ≥ 0 |
-| `ItensVenda` | LojaId, VendaId, ProdutoId, Quantidade, PrecoUnitario | Única por (VendaId, ProdutoId); Quantidade > 0 |
-| `Parcelas` | LojaId, VendaId, Numero, Vencimento, Valor | Única por (VendaId, Numero); Valor > 0; Numero 1–12 |
-| `Pagamentos` | LojaId, ParcelaId, Valor, RecebidoEm, RecebidoPorId, FotoReciboUrl | Valor > 0 (RN-25) |
+| `Vendas` | LojaId, Modalidade, ClienteId, VendedorId, CriadaEm, Entrada, PrevisaoAcerto, AssinaturaClienteUrl | Consignado: tem PrevisaoAcerto e Entrada = 0. Crediário: sem PrevisaoAcerto |
+| `ItensVenda` | LojaId, VendaId, ProdutoId, Quantidade, PrecoUnitario | Única por (VendaId, ProdutoId) |
+| `Acertos` | LojaId, VendaId, RealizadoEm, RealizadoPorId, Desconto, AssinaturaClienteUrl | Um por venda; desconto ≥ 0 |
+| `AcertosItens` | LojaId, AcertoId, ItemVendaId, QuantidadeVendida, QuantidadeBrinde | Único por (AcertoId, ItemVendaId); quantidades ≥ 0 |
+| `Parcelas` | LojaId, VendaId, Numero, Vencimento, Valor, PerdaRegistradaEm, PerdaRegistradaPorId | Única por (VendaId, Numero); valor > 0; perda com data e responsável juntos |
+| `Pagamentos` | LojaId, ParcelaId, Valor, Forma, RecebidoEm, RecebidoPorId, FotoReciboUrl | Valor > 0 |
+| `DescontosParcela` | LojaId, ParcelaId, Valor, Motivo, ConcedidoEm, ConcedidoPorId | Valor > 0 |
 
-Calculados: total da venda (RN-18), valor pago e situação da parcela (RN-26/27), atraso (RN-28) e situação da venda (RN-24).
+Calculados: total, valor parcelado e situação da venda; valor vendido, a pagar, devolvido e eficiência do acerto; valor pago, descontado, saldo, status e atraso da parcela.
+**Perda** (calote): a parcela sai da cobrança e da rota e conta como prejuízo. Só o dono pode desfazer.
 
 ### Trocas e devoluções (seção 9)
 
 | Tabela | Colunas principais | Restrições |
 |---|---|---|
-| `Ocorrencias` | LojaId, ItemVendaId, Tipo, Quantidade, ComDefeito, Motivo, ProdutoNovoId, PrecoNovo, Acerto, Valor, FotoUrl, RegistradaEm, RegistradaPorId | Quantidade > 0 |
-| `Creditos` | LojaId, ClienteId, OcorrenciaId, Valor, UsadoNaVendaId, CriadoEm | Valor > 0 (RN-52) |
+| `Ocorrencias` | LojaId, ItemVendaId, Tipo, Quantidade, ComDefeito, Motivo, ProdutoNovoId, PrecoNovo, Acerto, Valor, FotoUrl, RegistradaEm, RegistradaPorId | Produto novo só na troca por outro produto |
+| `Creditos` | LojaId, ClienteId, OcorrenciaId, Valor, UsadoNaVendaId | Valor > 0 (RN-52) |
 
-### Rota (seção 7)
+### Rota e visitas (seção 7)
 
 | Tabela | Colunas principais | Restrições |
 |---|---|---|
-| `Rotas` | LojaId, VendedorId, Data, GeradaEm, DistanciaKm | Uma por (VendedorId, Data) |
-| `ParadasRota` | LojaId, RotaId, ClienteId, Ordem, ChegadaPrevista | Única por (RotaId, Ordem) e por (RotaId, ClienteId) (RN-34) |
+| `Rotas` | LojaId, VendedorId, Data, GeradaEm, DistanciaKm | Uma por vendedor por dia |
+| `ParadasRota` | LojaId, RotaId, ClienteId, Ordem, ChegadaPrevista | Única por (RotaId, Ordem) e (RotaId, ClienteId) |
+| `Visitas` | LojaId, VendedorId, ClienteId, ParadaRotaId, RealizadaEm, Latitude, Longitude, Resultado, Observacao, VoltarEm | "Pediu prazo" exige VoltarEm; latitude e longitude juntas |
+
+A visita é o check-in: prova que o vendedor esteve lá, com local e resultado (pagou, ausente, pediu prazo, recusou…), mesmo sem pagamento.
+
+### Operação do vendedor
+
+| Tabela | Colunas principais | Restrições |
+|---|---|---|
+| `CategoriasDespesa` | LojaId, Nome | Única por loja |
+| `Despesas` | LojaId, UsuarioId, CategoriaId, Valor, Data, Descricao, FotoComprovanteUrl | Valor > 0 |
+| `Lembretes` | LojaId, UsuarioId, ClienteId, ParcelaId, Quando, Texto, ConcluidoEm | — |
+| `Fechamentos` | LojaId, VendedorId, Inicio, Fim, FechadoEm, FechadoPorId | Fim ≥ início; períodos do mesmo vendedor não se sobrepõem (checado no domínio) |
+
+**Fechamento**: o dono confere o período do vendedor (vendas, acertos, pagamentos, despesas) e fecha. Depois disso, nenhum lançamento daquele vendedor naquele período pode ser criado, alterado ou apagado.
 
 ## Diagrama
 
@@ -97,22 +129,39 @@ erDiagram
     Lojas ||--o{ Assinaturas : ""
     Assinaturas ||--o{ Mensalidades : ""
     Lojas ||--o{ Usuarios : ""
-    Lojas ||--o{ Categorias : ""
     Usuarios ||--o{ Clientes : "vendedor"
+    Usuarios ||--o| LocaisEstoque : "estoque do vendedor"
     Categorias ||--o{ Produtos : ""
+    LocaisEstoque ||--o{ MovimentosEstoque : ""
     Produtos ||--o{ MovimentosEstoque : ""
+    LocaisEstoque ||--o{ Transferencias : "origem/destino"
+    Transferencias ||--o{ MovimentosEstoque : ""
     Clientes ||--o{ Vendas : ""
-    Usuarios ||--o{ Vendas : "vendedor"
     Vendas ||--|{ ItensVenda : ""
     Produtos ||--o{ ItensVenda : ""
-    Vendas ||--|{ Parcelas : ""
-    Parcelas ||--o{ Pagamentos : ""
-    ItensVenda ||--o{ Ocorrencias : ""
+    Vendas ||--o| Acertos : "consignado"
+    Acertos ||--|{ AcertosItens : ""
+    ItensVenda ||--o| AcertosItens : ""
+    Acertos ||--o{ MovimentosEstoque : "retorno"
     ItensVenda ||--o| MovimentosEstoque : "saída"
+    Vendas ||--o{ Parcelas : ""
+    Parcelas ||--o{ Pagamentos : ""
+    Parcelas ||--o{ DescontosParcela : ""
+    ItensVenda ||--o{ Ocorrencias : ""
     Ocorrencias ||--o{ MovimentosEstoque : ""
     Clientes ||--o{ Creditos : ""
-    Ocorrencias ||--o| Creditos : ""
     Usuarios ||--o{ Rotas : "vendedor"
     Rotas ||--|{ ParadasRota : ""
-    Clientes ||--o{ ParadasRota : ""
+    Clientes ||--o{ Visitas : ""
+    ParadasRota ||--o| Visitas : ""
+    Usuarios ||--o{ Despesas : ""
+    CategoriasDespesa ||--o{ Despesas : ""
+    Usuarios ||--o{ Lembretes : ""
+    Usuarios ||--o{ Fechamentos : "vendedor"
 ```
+
+## Ainda não modelado
+- Perfis de permissão configuráveis, tela por tela (hoje são fixos: Dono e Vendedor).
+- Fornecedores e custo de compra (para margem e sugestão de compra).
+- Preço diferente por região.
+- Recálculo das parcelas na troca por outro produto (RN-50).

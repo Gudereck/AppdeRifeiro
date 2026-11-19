@@ -27,6 +27,11 @@ public class Loja
     /// <summary>RN-36: tempo padrão de cada visita na rota.</summary>
     public int MinutosPorVisita { get; private set; } = 10;
 
+    /// <summary>Chave PIX da loja: usada no QR Code quando o vendedor não tem chave própria.</summary>
+    public string? ChavePix { get; private set; }
+
+    public void DefinirChavePix(string? chave) => ChavePix = string.IsNullOrWhiteSpace(chave) ? null : chave.Trim();
+
     private Loja() { }
 
     public Loja(string nomeFantasia, string documento, string cidade, string uf, DateTime criadaEm)
