@@ -29,7 +29,9 @@ for _ in $(seq 1 60); do
   if curl -fsS "http://localhost:${PORTA}/api/saude" >/dev/null 2>&1; then
     echo " ok."
     echo
-    echo "Pronto: http://$(curl -fsS https://ifconfig.me 2>/dev/null || hostname -I | awk '{print $1}'):${PORTA}"
+    IP=$(curl -4 -fsS https://ifconfig.me 2>/dev/null || hostname -I | awk '{print $1}')
+    [ "$PORTA" = "80" ] && SUFIXO="" || SUFIXO=":${PORTA}"
+    echo "Pronto: http://${IP}${SUFIXO}"
     echo "Próximo passo, criar a primeira loja e o dono (veja deploy/README.md):"
     echo "  docker compose exec -it api dotnet Cobranca.Api.dll criar-loja --loja \"Minha Loja\" --documento 00000000000000 \\"
     echo "      --cidade \"São Paulo\" --uf SP --dono \"Seu Nome\" --email voce@exemplo.com"
