@@ -59,7 +59,7 @@ public class AssinaturaTests
     [InlineData(-1)]
     public void RN30_multa_vai_de_0_a_2_por_cento(decimal multa)
     {
-        var loja = new Loja("X", "1", "SP", "SP", DateTime.UtcNow);
+        var loja = new Loja("X", "12345678000190", "São Paulo", "SP", DateTime.UtcNow);
         var ex = Assert.Throws<RegraDeNegocioException>(() => loja.ConfigurarMultaEJuros(true, multa, 1m));
         Assert.Equal("RN-30", ex.Regra);
     }

@@ -29,15 +29,30 @@ public class Loja
 
     private Loja() { }
 
-    public Loja(string nomeFantasia, string documento, string cidade, string uf, DateTime criadaEm)
+    public Loja(string nomeFantasia, string documento, string cidade, string uf, DateTime criadaEm, string? telefone = null)
+    {
+        AlterarDados(nomeFantasia, documento, cidade, uf, telefone);
+        CriadaEm = criadaEm;
+    }
+
+    /// <summary>
+    /// Documento: CPF (11 dígitos) ou CNPJ (14), gravado só com os dígitos. Vazio só nas lojas antigas,
+    /// migradas sem documento.
+    /// </summary>
+    public void AlterarDados(string nomeFantasia, string documento, string cidade, string uf, string? telefone)
     {
         if (string.IsNullOrWhiteSpace(nomeFantasia))
             throw new RegraDeNegocioException("RN-01", "O nome da loja é obrigatório.");
+        var digitos = new string((documento ?? "").Where(char.IsDigit).ToArray());
+        if (digitos.Length is not (0 or 11 or 14))
+            throw new RegraDeNegocioException("RN-01", "O documento é um CPF (11 números) ou um CNPJ (14 números).");
+        if (string.IsNullOrWhiteSpace(cidade) || (uf ?? "").Trim().Length != 2)
+            throw new RegraDeNegocioException("RN-01", "Informe a cidade e a sigla do estado (ex.: SP).");
         NomeFantasia = nomeFantasia.Trim();
-        Documento = new string(documento.Where(char.IsDigit).ToArray());
+        Documento = digitos;
         Cidade = cidade.Trim();
-        UF = uf.Trim().ToUpperInvariant();
-        CriadaEm = criadaEm;
+        UF = uf!.Trim().ToUpperInvariant();
+        Telefone = string.IsNullOrWhiteSpace(telefone) ? null : telefone.Trim();
     }
 
     public void ConfigurarMultaEJuros(bool ativos, decimal percentualMulta, decimal percentualJurosMensal)

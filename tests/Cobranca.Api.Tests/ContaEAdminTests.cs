@@ -183,6 +183,84 @@ public class AdminTests(ApiFixture api)
         Assert.Equal("Admin", eu.GetProperty("usuario").GetProperty("perfil").GetString());
     }
 
+    private static object NovaLojaPedido(string email, string cnpj, string? senha = null) => new
+    {
+        nomeFantasia = "Casa Nova", documento = cnpj, cidade = "Campinas", uf = "sp", telefone = "19 99999-0000",
+        donoNome = "Rita", donoEmail = email, donoSenha = senha, valorMensal = 99.90m,
+    };
+
+    private static string Email(string nome) => $"{nome}-{Guid.NewGuid():N}"[..(nome.Length + 9)] + "@teste.com";
+
+    private static string Cnpj() => Random.Shared.NextInt64(10_000_000_000_000, 99_999_999_999_999).ToString();
+
+    [FactComBanco]
+    public async Task Admin_cria_loja_com_senha_gerada_e_o_dono_consegue_entrar()
+    {
+        var admin = await AdminAsync();
+        var email = Email("rita");
+
+        var r = await admin.PostAsJsonAsync("/admin/lojas", NovaLojaPedido(email, "12.345.678/0001-" + Random.Shared.Next(10, 99)));
+
+        Assert.Equal(HttpStatusCode.Created, r.StatusCode);
+        var criada = (await r.Content.ReadFromJsonAsync<LojaCriadaResposta>(ApiFixture.Json))!;
+        Assert.Equal(SituacaoAssinatura.EmTeste, criada.Loja.Situacao); // 30 dias de teste por padrão
+        Assert.Equal(99.90m, criada.Loja.ValorMensal);
+        Assert.Equal("SP", criada.Loja.UF);
+        Assert.Equal(14, criada.Loja.Documento.Length);
+        Assert.NotNull(criada.SenhaGerada);
+        var dono = await api.LogarAsync(email, criada.SenhaGerada!);
+        Assert.Equal(HttpStatusCode.OK, (await dono.GetAsync("/eu")).StatusCode);
+    }
+
+    [FactComBanco]
+    public async Task Senha_informada_pelo_admin_nao_volta_na_resposta()
+    {
+        var admin = await AdminAsync();
+        var email = Email("rita");
+
+        var criada = (await (await admin.PostAsJsonAsync("/admin/lojas", NovaLojaPedido(email, Cnpj(), "senha-da-rita-1")))
+            .Content.ReadFromJsonAsync<LojaCriadaResposta>(ApiFixture.Json))!;
+
+        Assert.Null(criada.SenhaGerada);
+        Assert.Equal(HttpStatusCode.OK, (await (await api.LogarAsync(email, "senha-da-rita-1")).GetAsync("/eu")).StatusCode);
+    }
+
+    [FactComBanco]
+    public async Task Email_ou_documento_repetido_e_recusado()
+    {
+        var existente = await LojaDeTeste.CriarAsync(api.Conexao);
+        var admin = await AdminAsync();
+        var cnpj = Cnpj();
+        (await admin.PostAsJsonAsync("/admin/lojas", NovaLojaPedido(Email("a"), cnpj))).EnsureSuccessStatusCode();
+
+        var emailRepetido = await admin.PostAsJsonAsync("/admin/lojas", NovaLojaPedido(existente.EmailVendedor, Cnpj()));
+        var documentoRepetido = await admin.PostAsJsonAsync("/admin/lojas", NovaLojaPedido(Email("b"), cnpj));
+        var documentoInvalido = await admin.PostAsJsonAsync("/admin/lojas", NovaLojaPedido(Email("c"), "123"));
+
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, emailRepetido.StatusCode);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, documentoRepetido.StatusCode);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, documentoInvalido.StatusCode);
+    }
+
+    [FactComBanco]
+    public async Task Admin_corrige_dados_da_loja_e_e_mail_do_dono()
+    {
+        var loja = await LojaDeTeste.CriarAsync(api.Conexao);
+        var admin = await AdminAsync();
+        var novoEmail = Email("novo");
+
+        var dados = await admin.PutAsJsonAsync($"/admin/lojas/{loja.LojaId}",
+            new { nomeFantasia = "Nome Corrigido", documento = Cnpj(), cidade = "Santos", uf = "SP", telefone = (string?)null });
+        var dono = await admin.PutAsJsonAsync($"/admin/lojas/{loja.LojaId}/dono", new { nome = "Dona Corrigida", email = novoEmail });
+
+        Assert.Equal(HttpStatusCode.OK, dados.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, dono.StatusCode);
+        var atual = await Loja(admin, loja.LojaId);
+        Assert.Equal("Nome Corrigido", atual.NomeFantasia);
+        Assert.Equal(novoEmail, atual.DonoEmail);
+        await api.LogarAsync(novoEmail); // entra com o e-mail novo e a mesma senha
+    }
+
     [FactComBanco]
     public async Task Trocar_o_valor_vale_para_as_proximas_mensalidades()
     {

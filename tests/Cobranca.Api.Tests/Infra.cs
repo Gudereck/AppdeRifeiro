@@ -144,7 +144,8 @@ public class LojaDeTeste
     {
         var sufixo = Guid.NewGuid().ToString("N")[..10];
         var hoje = DateOnly.FromDateTime(DateTime.UtcNow);
-        var loja = new Loja("Loja " + sufixo, sufixo, "São Paulo", "SP", DateTime.UtcNow);
+        var cnpj = Random.Shared.NextInt64(10_000_000_000_000, 99_999_999_999_999).ToString(); // 14 dígitos, único por teste
+        var loja = new Loja("Loja " + sufixo, cnpj, "São Paulo", "SP", DateTime.UtcNow);
         var plano = new Plano("Plano " + sufixo, 100m);
         var assinatura = situacao switch
         {

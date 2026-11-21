@@ -47,22 +47,7 @@ cd deploy
 O `instalar.sh` cria o `deploy/.env` com senhas aleatórias, constrói as imagens (leva alguns minutos na primeira vez),
 sobe tudo e espera a API responder. **Guarde uma cópia do `deploy/.env`**: sem a senha dele, o backup não volta.
 
-## 2. Criar a primeira loja
-
-Ainda não existem as telas do administrador. A loja e o dono são criados por este comando, que pede a senha do dono
-(mínimo 8 caracteres) sem mostrá-la na tela:
-
-```bash
-cd ~/cobranca/deploy
-docker compose exec -it api dotnet Cobranca.Api.dll criar-loja \
-  --loja "Nome da Loja" --documento 12345678000190 --cidade "São Paulo" --uf SP \
-  --dono "Nome do Dono" --email dono@exemplo.com
-```
-
-Opcionais: `--dias-teste 30` (período de teste) e `--valor-plano 149.90` (mensalidade).
-Depois o dono entra com esse e-mail e cadastra os vendedores na aba Vendedores.
-
-## 3. Sua conta de administrador
+## 2. Sua conta de administrador
 
 O painel de administrador mostra todas as lojas e as mensalidades delas. Só quem entra com uma conta de administrador vê esse painel. Donos e vendedores nunca o veem.
 
@@ -73,13 +58,26 @@ docker compose exec -it api dotnet Cobranca.Api.dll criar-admin --nome "Seu Nome
 
 Depois entre no sistema com esse e-mail. O e-mail do administrador não pode ser o mesmo de um dono ou vendedor.
 
+**Lojas.** Clique em **Nova loja**: dados da loja, nome e e-mail do dono e a mensalidade (valor, dias de teste e dia de vencimento).
+Se deixar a senha vazia, o sistema gera uma e mostra **uma vez só**, com um botão para copiar a mensagem e mandar ao dono pelo WhatsApp.
+Para corrigir nome, documento ou o e-mail do dono: **Detalhes → Editar dados**.
+
+Pelo terminal também dá (faz a mesma coisa):
+
+```bash
+docker compose exec -it api dotnet Cobranca.Api.dll criar-loja \
+  --loja "Nome da Loja" --documento 12345678000190 --cidade "São Paulo" --uf SP \
+  --dono "Nome do Dono" --email dono@exemplo.com [--dias-teste 30] [--valor-plano 149.90]
+```
+
+
 **Mensalidades.** No dia 1º de cada mês, o sistema cria sozinho a mensalidade de cada loja, com vencimento no dia escolhido para a loja.
 A cobrança é manual: você recebe por Pix ou boleto e clica em **Registrar pagamento** no painel.
 Mensalidade vencida e não paga deixa a loja **atrasada**: a equipe continua cobrando, mas não registra vendas novas.
 Em **Detalhes**, você vê o histórico, desfaz um pagamento registrado por engano e cancela ou reativa a loja.
 Para mudar o valor, clique no valor da mensalidade (vale a partir da próxima gerada).
 
-## 4. E-mail para "esqueci a senha"
+## 3. E-mail para "esqueci a senha"
 
 Sem e-mail configurado, o link de "esqueci a senha" não é enviado. Até lá, o dono pode definir uma senha nova para um vendedor na aba Vendedores. Para qualquer conta, você também pode trocar a senha na VPS:
 
@@ -102,7 +100,7 @@ Depois rode `docker compose up -d` para valer. Qualquer serviço de envio com SM
 Para não cair no spam, o ideal é um serviço de envio com o seu domínio. Com o Gmail funciona, mas para poucos envios por dia.
 Se o `.env` foi criado antes desta versão, as linhas acima não estão nele: acrescente-as no fim do arquivo.
 
-## 5. Rotina
+## 4. Rotina
 
 ```bash
 cd ~/cobranca/deploy

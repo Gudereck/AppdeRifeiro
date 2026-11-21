@@ -359,6 +359,7 @@ export interface LojaAdmin {
   cidade: string;
   uf: string;
   documento: string;
+  telefone: string | null;
   criadaEm: string;
   situacao: StatusAssinatura;
   valorMensal: number;
@@ -369,12 +370,39 @@ export interface LojaAdmin {
   mensalidadesEmAtraso: number;
   valorEmAtraso: number;
   ultimoPagamento: string | null;
+  donoId: string | null;
   donoNome: string | null;
   donoEmail: string | null;
   vendedores: number;
 }
 
+export interface NovaLojaPedido {
+  nomeFantasia: string;
+  documento: string;
+  cidade: string;
+  uf: string;
+  telefone?: string;
+  donoNome: string;
+  donoEmail: string;
+  /** Vazio: o sistema gera uma senha fácil de ditar. */
+  donoSenha?: string;
+  valorMensal: number;
+  diasTeste: number;
+  diaVencimento: number;
+}
+
+export interface DadosLoja {
+  nomeFantasia: string;
+  documento: string;
+  cidade: string;
+  uf: string;
+  telefone?: string;
+}
+
 export const admin = {
+  criarLoja: (l: NovaLojaPedido) => api.post<{ loja: LojaAdmin; donoEmail: string; senhaGerada: string | null }>('/admin/lojas', l),
+  editarLoja: (id: string, d: DadosLoja) => api.put<LojaAdmin>(`/admin/lojas/${id}`, d),
+  editarDono: (id: string, nome: string, email: string) => api.put<LojaAdmin>(`/admin/lojas/${id}/dono`, { nome, email }),
   lojas: () => api.get<LojaAdmin[]>('/admin/lojas'),
   mensalidades: (lojaId: string) => api.get<MensalidadeAdmin[]>(`/admin/lojas/${lojaId}/mensalidades`),
   pagar: (mensalidadeId: string, pagaEm?: string) => api.post(`/admin/mensalidades/${mensalidadeId}/pagamento`, { pagaEm }),

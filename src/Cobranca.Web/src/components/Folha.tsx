@@ -2,7 +2,15 @@ import React, { useEffect } from 'react';
 import { X } from 'lucide-react';
 
 /** Janela que sobe de baixo no celular e fica centralizada no computador (o mesmo visual do recebimento). */
-export function Folha(props: { titulo: string; subtitulo?: string; onFechar: () => void; children: React.ReactNode; largura?: string }) {
+export function Folha(props: {
+  titulo: string;
+  subtitulo?: string;
+  onFechar: () => void;
+  children: React.ReactNode;
+  largura?: string;
+  /** false: só fecha pelo X ou por um botão (ex.: tela com uma senha que não aparece de novo). */
+  fecharAoClicarFora?: boolean;
+}) {
   const { onFechar } = props;
   useEffect(() => {
     const esc = (e: KeyboardEvent) => e.key === 'Escape' && onFechar();
@@ -13,7 +21,7 @@ export function Folha(props: { titulo: string; subtitulo?: string; onFechar: () 
   return (
     <div
       className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/50 sm:items-center sm:p-4"
-      onClick={onFechar}
+      onClick={props.fecharAoClicarFora === false ? undefined : onFechar}
       role="dialog"
       aria-modal="true"
       aria-label={props.titulo}

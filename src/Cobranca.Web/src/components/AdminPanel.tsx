@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
-import { AlertTriangle, Building2, CheckCircle2, ChevronDown, Clock, FlaskConical, Loader2, Search, Undo2, Wallet, XCircle } from 'lucide-react';
+import { AlertTriangle, Building2, CheckCircle2, ChevronDown, Clock, FlaskConical, Loader2, Pencil, Plus, Search, Undo2, Wallet, XCircle } from 'lucide-react';
 import { StatusAssinatura } from '../types/domain';
 import { formatarDataCurta, formatarMoeda } from '../services/calculadoraParcelas';
 import { diasEntre, plural } from '../services/datas';
 import { admin, LojaAdmin, MensalidadeAdmin } from '../services/dados';
 import { ErroApi } from '../services/api';
 import { BotaoSair } from './OwnerDashboard';
+import { EditarLojaForm, formatarDocumento, NovaLojaForm } from './AdminLojaForms';
 
 interface AdminPanelProps {
   lojas: LojaAdmin[];
@@ -36,6 +37,7 @@ const mesPorExtenso = (competencia: string) => {
 export const AdminPanel: React.FC<AdminPanelProps> = ({ lojas, hoje, usuarioNome, onSair, executar }) => {
   const [filtro, setFiltro] = useState<Filtro>('todas');
   const [busca, setBusca] = useState('');
+  const [novaLoja, setNovaLoja] = useState(false);
 
   const por = (st: StatusAssinatura) => lojas.filter((l) => l.situacao === st);
   const pagantes = lojas.filter((l) => l.situacao === 'Ativa' || l.situacao === 'Atrasada');
@@ -69,7 +71,16 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ lojas, hoje, usuarioNome
             <p className="text-xs font-semibold uppercase tracking-wide text-emerald-700">Administração</p>
             <h1 className="text-lg font-bold text-slate-900 sm:text-xl">Lojas e mensalidades</h1>
           </div>
-          <BotaoSair nome={usuarioNome} onSair={onSair} />
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setNovaLoja(true)}
+              className="btn-tactile inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700"
+            >
+              <Plus className="h-4 w-4" /> Nova loja
+            </button>
+            <BotaoSair nome={usuarioNome} onSair={onSair} />
+          </div>
         </div>
       </header>
 
@@ -111,7 +122,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ lojas, hoje, usuarioNome
 
           {visiveis.length === 0 ? (
             <p className="px-4 py-12 text-center text-sm text-slate-600">
-              {lojas.length === 0 ? 'Nenhuma loja cadastrada ainda. Crie a primeira com o comando criar-loja na VPS.' : 'Nenhuma loja neste filtro.'}
+              {lojas.length === 0 ? 'Nenhuma loja cadastrada ainda. Crie a primeira em "Nova loja".' : 'Nenhuma loja neste filtro.'}
             </p>
           ) : (
             <ul className="divide-y divide-slate-100">
@@ -127,6 +138,10 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ lojas, hoje, usuarioNome
           registra vendas novas. Loja <strong>cancelada</strong> não consegue entrar no sistema; os dados ficam guardados.
         </p>
       </main>
+
+      {novaLoja && (
+        <NovaLojaForm hoje={hoje} onCriada={(nome) => executar(async () => {}, `${nome} criada.`)} onFechar={() => setNovaLoja(false)} />
+      )}
     </div>
   );
 };
@@ -135,6 +150,7 @@ function LinhaLoja({ loja: l, hoje, executar }: { loja: LojaAdmin; hoje: string;
   const [aberta, setAberta] = useState(false);
   const [historico, setHistorico] = useState<MensalidadeAdmin[] | null>(null);
   const [ocupado, setOcupado] = useState(false);
+  const [editando, setEditando] = useState(false);
   const s = SITUACAO[l.situacao];
   const Icone = s.icone;
   const prox = l.proximaMensalidade;
@@ -245,9 +261,16 @@ function LinhaLoja({ loja: l, hoje, executar }: { loja: LojaAdmin; hoje: string;
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="text-sm text-slate-600">
               <p>
-                Documento {l.documento || 'não informado'} · cliente desde {formatarDataCurta(l.criadaEm)} · vence todo dia {l.diaVencimento}
+                Documento {l.documento ? formatarDocumento(l.documento) : 'não informado'} · cliente desde {formatarDataCurta(l.criadaEm)} · vence todo dia{' '}
+                {l.diaVencimento}
               </p>
-              {l.donoNome && <p>Dono: {l.donoNome}</p>}
+              <p>
+                {l.donoNome ? `Dono: ${l.donoNome}` : 'Sem dono cadastrado'}
+                {l.telefone ? ` · ${l.telefone}` : ''}
+              </p>
+              <button type="button" onClick={() => setEditando(true)} className="mt-1 inline-flex items-center gap-1 font-semibold text-emerald-700 hover:underline">
+                <Pencil className="h-3.5 w-3.5" /> Editar dados
+              </button>
             </div>
             {l.situacao === 'Cancelada' ? (
               <button type="button" disabled={ocupado} onClick={() => rodar(() => admin.reativar(l.id), `${l.nomeFantasia} reativada.`)} className="btn-tactile rounded-lg border border-emerald-600 px-3 py-1.5 text-sm font-semibold text-emerald-700 hover:bg-emerald-50">
@@ -295,6 +318,7 @@ function LinhaLoja({ loja: l, hoje, executar }: { loja: LojaAdmin; hoje: string;
           )}
         </div>
       )}
+      {editando && <EditarLojaForm loja={l} onSalvo={() => executar(async () => {}, 'Dados da loja salvos.')} onFechar={() => setEditando(false)} />}
     </li>
   );
 }

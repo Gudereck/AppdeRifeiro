@@ -9,10 +9,15 @@ namespace Cobranca.Api.Endpoints;
 public record MensalidadeResposta(Guid Id, DateOnly Competencia, DateOnly Vencimento, decimal Valor, DateOnly? PagaEm, bool Atrasada);
 
 public record AdminLojaResposta(
-    Guid Id, string NomeFantasia, string Cidade, string UF, string Documento, DateTime CriadaEm,
+    Guid Id, string NomeFantasia, string Cidade, string UF, string Documento, string? Telefone, DateTime CriadaEm,
     SituacaoAssinatura Situacao, decimal ValorMensal, int DiaVencimento, DateOnly FimTeste, DateTime? CanceladaEm,
     MensalidadeResposta? ProximaMensalidade, int MensalidadesEmAtraso, decimal ValorEmAtraso, DateOnly? UltimoPagamento,
-    string? DonoNome, string? DonoEmail, int Vendedores);
+    Guid? DonoId, string? DonoNome, string? DonoEmail, int Vendedores);
+
+/// <summary>A senha inicial só vem preenchida quando o sistema a gerou: mostrada uma vez, para passar ao dono.</summary>
+public record LojaCriadaResposta(AdminLojaResposta Loja, string DonoEmail, string? SenhaGerada);
+public record DadosLojaPedido(string NomeFantasia, string Documento, string Cidade, string UF, string? Telefone);
+public record DadosDonoPedido(string Nome, string Email);
 
 public record PagamentoMensalidadePedido(DateOnly? PagaEm);
 public record ValorPlanoPedido(decimal ValorMensal);
@@ -31,6 +36,40 @@ public static class AdminEndpoints
         {
             await Mensalidades.GerarAsync(db, relogio.Hoje, ct); // garante o mês corrente mesmo antes do serviço rodar
             return Results.Ok(await ListarAsync(db, relogio.Hoje, null, ct));
+        });
+
+        // Nova loja com o dono e o plano. Sem senha, o sistema gera uma fácil de ditar.
+        g.MapPost("/lojas", async (NovaLoja pedido, CobrancaDbContext db, Relogio relogio, CancellationToken ct) =>
+        {
+            if (pedido.DiaVencimento is { } dia && dia is < 1 or > 28)
+                return Respostas.Regra("RN-03", "O dia de vencimento vai de 1 a 28.");
+            var criada = await CadastroDeLojas.CriarAsync(db, pedido, relogio.Agora, relogio.Hoje, ct);
+            var loja = (await ListarAsync(db, relogio.Hoje, criada.Loja.Id, ct))[0];
+            return Results.Created($"/admin/lojas/{loja.Id}",
+                new LojaCriadaResposta(loja, criada.Dono.Email, criada.SenhaGerada ? criada.SenhaInicial : null));
+        });
+
+        g.MapPut("/lojas/{id:guid}", async (Guid id, DadosLojaPedido pedido, CobrancaDbContext db, Relogio relogio, CancellationToken ct) =>
+        {
+            var loja = await db.Lojas.FirstOrDefaultAsync(l => l.Id == id, ct);
+            if (loja is null) return Respostas.NaoEncontrado("Loja");
+            await CadastroDeLojas.ExigirDocumentoLivreAsync(db, pedido.Documento, id, ct);
+            loja.AlterarDados(pedido.NomeFantasia ?? "", pedido.Documento ?? "", pedido.Cidade ?? "", pedido.UF ?? "", pedido.Telefone);
+            await db.SaveChangesAsync(ct);
+            return Results.Ok((await ListarAsync(db, relogio.Hoje, id, ct))[0]);
+        });
+
+        // Corrigir nome ou e-mail do dono. O e-mail é o login dele.
+        g.MapPut("/lojas/{id:guid}/dono", async (Guid id, DadosDonoPedido pedido, CobrancaDbContext db, Relogio relogio, CancellationToken ct) =>
+        {
+            var dono = await db.Usuarios.IgnoreQueryFilters()
+                .Where(u => u.LojaId == id && u.Perfil == PerfilUsuario.Dono).OrderBy(u => u.CriadoEm).FirstOrDefaultAsync(ct);
+            if (dono is null) return Respostas.NaoEncontrado("Dono da loja");
+            var email = (pedido.Email ?? "").Trim().ToLowerInvariant();
+            await CadastroDeLojas.ExigirEmailLivreAsync(db, email, dono.Id, ct);
+            dono.AlterarIdentificacao(pedido.Nome ?? "", email);
+            await db.SaveChangesAsync(ct);
+            return Results.Ok((await ListarAsync(db, relogio.Hoje, id, ct))[0]);
         });
 
         g.MapGet("/lojas/{id:guid}/mensalidades", async (Guid id, CobrancaDbContext db, Relogio relogio, CancellationToken ct) =>
@@ -64,8 +103,7 @@ public static class AdminEndpoints
         {
             if (pedido.ValorMensal < 0 || decimal.Round(pedido.ValorMensal, 2) != pedido.ValorMensal)
                 return Respostas.Regra("RN-03", "Informe um valor de mensalidade válido (zero ou mais, até 2 casas).");
-            var plano = await db.Planos.FirstOrDefaultAsync(p => p.Ativo && p.ValorMensal == pedido.ValorMensal, ct)
-                        ?? db.Planos.Add(new Plano(pedido.ValorMensal == 0 ? "Grátis" : $"Padrão {pedido.ValorMensal:0.00}", pedido.ValorMensal)).Entity;
+            var plano = await CadastroDeLojas.PlanoComValorAsync(db, pedido.ValorMensal, ct);
             return await AlterarAssinatura(db, relogio, id, a => a.TrocarPlano(plano.Id), ct);
         });
     }
@@ -125,13 +163,13 @@ public static class AdminEndpoints
             var atrasadas = abertas.Where(m => m.EstaAtrasada(hoje)).ToList();
             var dono = equipes.Where(u => u.LojaId == l.Id && u.Perfil == PerfilUsuario.Dono).OrderBy(u => u.CriadoEm).FirstOrDefault();
             return new AdminLojaResposta(
-                l.Id, l.NomeFantasia, l.Cidade, l.UF, l.Documento, l.CriadaEm,
+                l.Id, l.NomeFantasia, l.Cidade, l.UF, l.Documento, l.Telefone, l.CriadaEm,
                 a?.Situacao(hoje) ?? SituacaoAssinatura.Cancelada,
                 a is null ? 0 : valores.GetValueOrDefault(a.PlanoId), a?.DiaVencimento ?? 0, a?.FimTeste ?? default, a?.CanceladaEm,
                 abertas.Count > 0 ? Mensalidade(abertas[0], hoje) : null,
                 atrasadas.Count, atrasadas.Sum(m => m.Valor),
                 a?.Mensalidades.Where(m => m.PagaEm.HasValue).Max(m => m.PagaEm),
-                dono?.Nome, dono?.Email,
+                dono?.Id, dono?.Nome, dono?.Email,
                 equipes.Count(u => u.LojaId == l.Id && u.Perfil == PerfilUsuario.Vendedor && u.Ativo));
         }).ToList();
     }

@@ -52,6 +52,7 @@ A loja vem do token (RN-02). Erros de regra voltam como 422 com o código no cam
 | `POST /eu/senha` | todos | Trocar a própria senha (pede a atual) |
 | `POST /usuarios/{id}/senha` | dono | Define uma senha nova para um vendedor |
 | `GET /admin/lojas`, `GET /admin/lojas/{id}/mensalidades` | administrador | Lojas, situação e mensalidades |
+| `POST /admin/lojas`, `PUT /admin/lojas/{id}`, `PUT /admin/lojas/{id}/dono` | administrador | Criar loja (com dono e plano; senha gerada se não informada) e corrigir os dados da loja e do dono |
 | `POST` e `DELETE /admin/mensalidades/{id}/pagamento` | administrador | Registrar (ou desfazer) o pagamento manual de uma mensalidade |
 | `POST /admin/lojas/{id}/cancelar` e `/reativar`, `PUT /admin/lojas/{id}/plano` | administrador | Cancelar, reativar e mudar o valor da mensalidade |
 | `GET /eu` | todos | Usuário logado e situação da loja (se pode vender, RN-04) |
@@ -76,7 +77,7 @@ em vez de duplicar, para a sincronização poder repetir o envio sem medo.
 
 ## Provisório
 
-- Ainda não há rotas de trocas e devoluções (seção 9) nem de rota (seção 7). Lojas novas entram pelo comando `criar-loja`.
+- Ainda não há rotas de trocas e devoluções (seção 9) nem de rota (seção 7). Lojas novas entram pelo painel do administrador (ou pelo comando `criar-loja`).
 - O token vale 12 horas; desativar um vendedor ou trocar a senha só barra o próximo login.
 - Login: 10 tentativas por minuto por IP. "Esqueci a senha": 5 pedidos a cada 15 minutos por IP.
 - Pagamento acima do saldo é recusado (dúvida em aberto "Pagamento a mais").
