@@ -21,6 +21,9 @@ public record AlteracaoCliente(string? Nome, string? Telefone, string? Cpf, Ende
 
 public record Transferencia(Guid VendedorId);
 
+/// <summary>RN-52: crédito do cliente (de uma devolução). Disponível até ser usado como entrada numa venda.</summary>
+public record CreditoDto(Guid Id, decimal Valor, Guid? OcorrenciaId, Guid? UsadoNaVendaId, DateTime CriadoEm);
+
 /// <summary>Seção 4 (RN-14 a RN-16).</summary>
 public static class EndpointsClientes
 {
@@ -29,6 +32,7 @@ public static class EndpointsClientes
         var g = app.MapGroup("/clientes").WithTags("Clientes");
         g.MapGet("", Listar);
         g.MapGet("/{id:guid}", Obter);
+        g.MapGet("/{id:guid}/creditos", Creditos);
         g.MapPost("", Criar);
         g.MapPut("/{id:guid}", Alterar);
         g.MapPost("/{id:guid}/transferir", Transferir).RequireAuthorization(Politicas.Dono);
@@ -53,6 +57,15 @@ public static class EndpointsClientes
     {
         var c = await db.ClientesVisiveis(eu).AsNoTracking().FirstOrDefaultAsync(x => x.Id == id);
         return c is null ? Erro.NaoEncontrado("Cliente") : Results.Ok((await Montar(db, [c], relogio.Hoje()))[0]);
+    }
+
+    /// <summary>Créditos do cliente, os disponíveis primeiro.</summary>
+    private static async Task<IResult> Creditos(Guid id, Sessao eu, CobrancaDbContext db)
+    {
+        if (!await db.ClientesVisiveis(eu).AnyAsync(c => c.Id == id)) return Erro.NaoEncontrado("Cliente");
+        return Results.Ok(await db.Creditos.AsNoTracking().Where(c => c.ClienteId == id)
+            .OrderBy(c => c.UsadoNaVendaId != null).ThenBy(c => c.CriadoEm)
+            .Select(c => new CreditoDto(c.Id, c.Valor, c.OcorrenciaId, c.UsadoNaVendaId, c.CriadoEm)).ToListAsync());
     }
 
     /// <summary>

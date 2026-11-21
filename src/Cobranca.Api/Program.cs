@@ -111,6 +111,11 @@ builder.Services.AddAuthorizationBuilder()
     .AddPolicy(Politicas.Dono, p => p.RequireRole("Dono").RequireClaim(LoginEndpoints.ClaimLoja))
     .AddPolicy(Politicas.Loja, p => p.RequireRole("Dono", "Vendedor").RequireClaim(LoginEndpoints.ClaimLoja));
 
+// Limites por IP. Configuráveis só para os testes automáticos (que fazem dezenas de logins seguidos);
+// em produção ficam os padrões.
+var limiteApi = builder.Configuration.GetValue("LIMITE_API_POR_MINUTO", 300);
+var limiteLogin = builder.Configuration.GetValue("LIMITE_LOGIN_POR_MINUTO", LoginEndpoints.TentativasPorMinuto);
+
 builder.Services.AddRateLimiter(o =>
 {
     o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -122,11 +127,11 @@ builder.Services.AddRateLimiter(o =>
     // Toda a API: 300 requisições por minuto por IP (uso normal fica bem abaixo disso).
     o.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(ctx => RateLimitPartition.GetFixedWindowLimiter(
         ctx.Ip() ?? "desconhecido",
-        _ => new FixedWindowRateLimiterOptions { PermitLimit = 300, Window = TimeSpan.FromMinutes(1) }));
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = limiteApi, Window = TimeSpan.FromMinutes(1) }));
     // Freia quem tenta adivinhar senha: 10 tentativas por minuto por IP (além do bloqueio por e-mail).
     o.AddPolicy(LoginEndpoints.PoliticaLimite, ctx => RateLimitPartition.GetFixedWindowLimiter(
         ctx.Ip() ?? "desconhecido",
-        _ => new FixedWindowRateLimiterOptions { PermitLimit = LoginEndpoints.TentativasPorMinuto, Window = TimeSpan.FromMinutes(1) }));
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = limiteLogin, Window = TimeSpan.FromMinutes(1) }));
 });
 
 // A API só é alcançada pelo Caddy (rede interna do Docker), então confiamos no IP que ele repassa.

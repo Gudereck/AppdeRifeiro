@@ -105,7 +105,7 @@ bash ~/appderifeiro/codigo/deploy/ver-seguranca.sh
 $DC exec -T postgres sh -c 'pg_dump -U "$POSTGRES_USER" "$POSTGRES_DB"' > ~/backup-$(date +%F).sql
 
 # Backup das fotos (ficam no volume "fotos", fora do banco)
-$DC run --rm --no-deps -v ~/:/backup --entrypoint tar api czf /backup/fotos-$(date +%F).tgz -C /var/rotacred fotos
+$DC run --rm --no-deps --user root -v ~/:/backup --entrypoint tar api czf /backup/fotos-$(date +%F).tgz -C /var/rotacred fotos
 ```
 
 ## Administrador
