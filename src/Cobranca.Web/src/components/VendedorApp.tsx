@@ -42,9 +42,9 @@ interface VendedorAppProps {
   produtos: Produto[]; // catálogo e estoque da loja (o mesmo para todos)
   hoje: string;
   onAbrirPagamento: (parcela: Parcela, venda: Venda, cliente: Cliente) => void;
-  onCadastrarCliente: (c: ClienteNovo) => Cliente;
-  onCriarVenda: (pedido: PedidoVenda) => Venda;
-  onRealizarAcerto: (vendaId: string, dados: DadosAcerto) => Venda;
+  onCadastrarCliente: (c: ClienteNovo) => Promise<Cliente>;
+  onCriarVenda: (pedido: PedidoVenda) => Promise<Venda>;
+  onRealizarAcerto: (vendaId: string, dados: DadosAcerto) => Promise<Venda>;
   onSair: () => void;
 }
 
@@ -670,7 +670,7 @@ function AbaEstoque({ produtos }: { produtos: Produto[] }) {
     <section className="animate-emil-enter space-y-3">
       <TituloSecao
         titulo="Estoque da loja"
-        texto={`${plural(disponiveis, 'produto disponível', 'produtos disponíveis')}. Só a loja altera preço e estoque.`}
+        texto={`${plural(disponiveis, 'produto', 'produtos')} com você. Para levar mais, peça ao depósito da loja.`}
       >
         <CampoBusca valor={busca} onChange={setBusca} placeholder="Buscar produto" />
       </TituloSecao>
@@ -687,11 +687,16 @@ function AbaEstoque({ produtos }: { produtos: Produto[] }) {
               <div className="mt-1 flex items-center justify-between gap-2">
                 <span className="font-bold text-slate-900 tabular-nums">{formatarMoeda(p.preco)}</span>
                 {p.estoque > 0 ? (
-                  <span className="text-sm font-medium text-emerald-700 tabular-nums">{p.estoque} disponíveis</span>
+                  <span className="text-sm font-medium text-emerald-700 tabular-nums">{p.estoque} com você</span>
                 ) : (
-                  <span className="rounded-full bg-red-50 px-2 py-0.5 text-xs font-semibold text-red-700">Sem estoque</span>
+                  <span className="rounded-full bg-red-50 px-2 py-0.5 text-xs font-semibold text-red-700">Nada com você</span>
                 )}
               </div>
+              {p.estoqueDeposito !== undefined && (
+                <p className="mt-0.5 text-xs text-slate-500 tabular-nums">
+                  {p.estoqueDeposito > 0 ? `${p.estoqueDeposito} no depósito da loja` : 'Sem estoque no depósito'}
+                </p>
+              )}
             </div>
           </li>
         ))}

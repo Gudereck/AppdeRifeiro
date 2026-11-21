@@ -1,6 +1,7 @@
 using System.Threading.RateLimiting;
 using Cobranca.Api.Autenticacao;
 using Cobranca.Api.Fotos;
+using Cobranca.Api.Telas;
 using Cobranca.Infrastructure.Dados;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
@@ -59,6 +60,9 @@ builder.Services.AddRateLimiter(o =>
 
 var app = builder.Build();
 
+// Comando de terminal para encher um banco vazio com lojas de exemplo (só desenvolvimento)
+if (args.Length > 0 && args[0] == "semente") return await SementeDemo.Executar(app.Services);
+
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
@@ -75,6 +79,7 @@ app.UseAuthorization();
 app.MapGet("/saude", () => Results.Ok(new { status = "ok" }));
 app.MapLogin();
 app.MapFotos();
+app.MapTelas();
 
 app.Run();
 return 0;

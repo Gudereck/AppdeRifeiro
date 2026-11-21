@@ -16,7 +16,7 @@ interface TelaAcertoProps {
   venda: Venda;
   cliente: Cliente;
   hoje: string;
-  onConfirmar: (dados: DadosAcerto) => Venda;
+  onConfirmar: (dados: DadosAcerto) => Promise<Venda>;
   /** Abre a gaveta de recebimento na parcela que vence hoje. */
   onReceber: (parcela: Parcela, venda: Venda) => void;
   onFechar: () => void;
@@ -34,6 +34,8 @@ export const TelaAcerto: React.FC<TelaAcertoProps> = ({ venda, cliente, hoje, on
   const [qtdParcelas, setQtdParcelas] = useState(2);
   const [frequencia, setFrequencia] = useState<FrequenciaParcelas>('Mensal');
   const [feito, setFeito] = useState<Venda | null>(null);
+  const [enviando, setEnviando] = useState(false);
+  const [erroEnvio, setErroEnvio] = useState<string | null>(null);
 
   const linhas = venda.itens.map((item) => {
     const v = vendida[item.id] ?? 0;
@@ -83,15 +85,23 @@ export const TelaAcerto: React.FC<TelaAcertoProps> = ({ venda, cliente, hoje, on
     setDescontoTexto('');
   };
 
-  const confirmar = () => {
-    if (erroDesconto) return;
-    const atualizada = onConfirmar({
-      itens: linhas.map((l) => ({ itemVendaId: l.item.id, quantidadeVendida: l.vendida, quantidadeBrinde: l.brinde })),
-      desconto: aPagar > 0 ? desconto : Math.min(desconto, valorVendido),
-      quantidadeParcelas: nParcelas,
-      frequencia,
-    });
-    setFeito(atualizada);
+  const confirmar = async () => {
+    if (erroDesconto || enviando) return;
+    setEnviando(true);
+    setErroEnvio(null);
+    try {
+      const atualizada = await onConfirmar({
+        itens: linhas.map((l) => ({ itemVendaId: l.item.id, quantidadeVendida: l.vendida, quantidadeBrinde: l.brinde })),
+        desconto: aPagar > 0 ? desconto : Math.min(desconto, valorVendido),
+        quantidadeParcelas: nParcelas,
+        frequencia,
+      });
+      setFeito(atualizada);
+    } catch (e) {
+      setErroEnvio((e as Error).message);
+    } finally {
+      setEnviando(false);
+    }
   };
 
   const qtdVolta = linhas.reduce((s, l) => s + l.volta, 0);
@@ -122,6 +132,11 @@ export const TelaAcerto: React.FC<TelaAcertoProps> = ({ venda, cliente, hoje, on
             <AcertoFeito venda={feito} aPagar={aPagar} onReceber={onReceber} onFechar={onFechar} />
           ) : (
             <>
+              {erroEnvio && (
+                <p role="alert" className="flex items-start gap-2 rounded-xl bg-red-50 p-3 text-sm font-medium text-red-800">
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" /> {erroEnvio}
+                </p>
+              )}
               <section className="card p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
@@ -262,8 +277,8 @@ export const TelaAcerto: React.FC<TelaAcertoProps> = ({ venda, cliente, hoje, on
               <p className="text-xs font-medium text-slate-500">A pagar</p>
               <p className="text-lg font-bold tabular-nums text-slate-900">{formatarMoeda(aPagar)}</p>
             </div>
-            <button type="button" disabled={!!erroDesconto} onClick={confirmar} className="btn-primario px-6 py-3">
-              <Check className="h-4 w-4" /> Confirmar acerto
+            <button type="button" disabled={!!erroDesconto || enviando} onClick={confirmar} className="btn-primario px-6 py-3">
+              <Check className="h-4 w-4" /> {enviando ? 'Enviando…' : 'Confirmar acerto'}
             </button>
           </div>
         </footer>

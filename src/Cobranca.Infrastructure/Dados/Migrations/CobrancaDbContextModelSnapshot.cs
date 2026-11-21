@@ -127,7 +127,6 @@ namespace Cobranca.Infrastructure.Dados.Migrations
             modelBuilder.Entity("Cobranca.Domain.Entidades.Administrador", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
                     b.Property<bool>("Ativo")
@@ -159,7 +158,6 @@ namespace Cobranca.Infrastructure.Dados.Migrations
             modelBuilder.Entity("Cobranca.Domain.Entidades.Assinatura", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
                     b.Property<DateTime?>("CanceladaEm")
@@ -744,7 +742,6 @@ namespace Cobranca.Infrastructure.Dados.Migrations
             modelBuilder.Entity("Cobranca.Domain.Entidades.Loja", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
                     b.Property<string>("ChavePix")
@@ -811,7 +808,6 @@ namespace Cobranca.Infrastructure.Dados.Migrations
             modelBuilder.Entity("Cobranca.Domain.Entidades.Mensalidade", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
                     b.Property<Guid>("AssinaturaId")
@@ -1177,7 +1173,6 @@ namespace Cobranca.Infrastructure.Dados.Migrations
             modelBuilder.Entity("Cobranca.Domain.Entidades.Plano", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
                     b.Property<bool>("Ativo")
