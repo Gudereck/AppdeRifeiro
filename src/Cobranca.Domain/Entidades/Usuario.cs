@@ -20,6 +20,10 @@ public class Usuario : EntidadeDaLoja
     public double? PartidaLatitude { get; private set; }
     public double? PartidaLongitude { get; private set; }
     public string? PartidaEndereco { get; private set; }
+    /// <summary>Chave PIX própria do vendedor (opcional). Sem ela, vale a da loja.</summary>
+    public string? ChavePix { get; private set; }
+
+    public void DefinirChavePix(string? chave) => ChavePix = string.IsNullOrWhiteSpace(chave) ? null : chave.Trim();
 
     private Usuario() { }
 

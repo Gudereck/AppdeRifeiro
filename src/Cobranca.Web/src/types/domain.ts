@@ -4,7 +4,10 @@ export type StatusAssinatura = 'EmTeste' | 'Ativa' | 'Atrasada' | 'Cancelada';
 /** Admin = você, dono do sistema: vê todas as lojas e as mensalidades. Não pertence a nenhuma loja. */
 export type PerfilUsuario = 'Admin' | 'Dono' | 'Vendedor';
 export type FrequenciaParcelas = 'Semanal' | 'Quinzenal' | 'Mensal';
-export type StatusVenda = 'Ativa' | 'Quitada' | 'Devolvida';
+/** Crediário: fecha na hora com parcelas. Consignado: a mercadoria fica com o cliente até o acerto. */
+export type ModalidadeVenda = 'Crediario' | 'Consignado';
+export type StatusVenda = 'AguardandoAcerto' | 'Ativa' | 'Quitada' | 'Devolvida';
+export type FormaPagamento = 'Dinheiro' | 'Pix' | 'Credito' | 'Debito' | 'Cheque';
 export type StatusParcela = 'Aberta' | 'Parcial' | 'Paga';
 
 export interface Loja {
@@ -88,6 +91,8 @@ export interface Pagamento {
   lojaId: string;
   parcelaId: string;
   valor: number; // RN-25 (> 0), RN-26 (<= saldo da parcela)
+  /** Pagamento dividido = vários pagamentos, cada um com uma forma. Sem forma = dinheiro (dados antigos). */
+  forma?: FormaPagamento;
   recebidoEm: string; // ISO
   recebidoPorId: string;
   fotoNotinhaUrl?: string;
@@ -106,14 +111,35 @@ export interface Parcela {
   pagamentos: Pagamento[];
 }
 
+/** Resultado de cada item no acerto. A quantidade devolvida é calculada: deixado − vendido − brinde. */
+export interface AcertoItem {
+  itemVendaId: string;
+  quantidadeVendida: number;
+  quantidadeBrinde: number;
+}
+
+/** Acerto do consignado: o que o cliente ficou. O valor a pagar vira parcela(s). */
+export interface Acerto {
+  realizadoEm: string; // ISO
+  realizadoPorId: string;
+  desconto: number;
+  itens: AcertoItem[];
+}
+
 export interface Venda {
   id: string;
   lojaId: string;
+  /** Sem modalidade = crediário (dados antigos). */
+  modalidade?: ModalidadeVenda;
   clienteId: string;
   vendedorId: string;
   criadaEm: string; // ISO
-  entrada: number;  // RN-19: >= 0 e < Total
-  frequencia: FrequenciaParcelas;
+  entrada: number;  // RN-19: >= 0 e < Total (consignado: sempre 0)
+  /** Só informativo; o que vale são as datas das parcelas. */
+  frequencia?: FrequenciaParcelas;
+  /** Só no consignado: quando voltar para o acerto (YYYY-MM-DD). */
+  previsaoAcerto?: string;
+  acerto?: Acerto;
   status: StatusVenda; // RN-24: Quitada quando todas as parcelas estão pagas
   itens: ItemVenda[];
   parcelas: Parcela[];

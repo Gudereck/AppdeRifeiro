@@ -1,13 +1,22 @@
 import React, { useEffect, useState } from 'react';
-import { AlertCircle, Camera, CheckCircle2, X } from 'lucide-react';
-import { Cliente, Loja, Parcela, Venda } from '../types/domain';
+import { AlertCircle, Banknote, Camera, CheckCircle2, CreditCard, FileText, QrCode, X } from 'lucide-react';
+import { Cliente, FormaPagamento, Loja, Parcela, Venda } from '../types/domain';
 import {
   calcularEncargosAtraso,
   diasDeAtrasoParcela,
   formatarDataCurta,
   formatarMoeda,
+  NOME_FORMA,
   obterSaldoParcela,
 } from '../services/calculadoraParcelas';
+
+const FORMAS: { id: FormaPagamento; icone: typeof Banknote }[] = [
+  { id: 'Dinheiro', icone: Banknote },
+  { id: 'Pix', icone: QrCode },
+  { id: 'Credito', icone: CreditCard },
+  { id: 'Debito', icone: CreditCard },
+  { id: 'Cheque', icone: FileText },
+];
 
 interface PaymentDrawerProps {
   aberto: boolean;
@@ -18,7 +27,8 @@ interface PaymentDrawerProps {
   loja: Loja;
   hoje: string;
   modoOffline: boolean;
-  onConfirmarPagamento: (parcelaId: string, valor: number, fotoNotinhaUrl?: string) => void;
+  /** Pagamento dividido (ex.: parte no PIX, parte em dinheiro) = confirmar uma vez para cada forma. */
+  onConfirmarPagamento: (parcelaId: string, valor: number, forma: FormaPagamento, fotoNotinhaUrl?: string) => void;
 }
 
 const paraTexto = (n: number) => n.toFixed(2).replace('.', ',');
@@ -37,12 +47,14 @@ export const PaymentDrawer: React.FC<PaymentDrawerProps> = ({
 }) => {
   const [valorTexto, setValorTexto] = useState('');
   const [foto, setFoto] = useState<string | null>(null);
+  const [forma, setForma] = useState<FormaPagamento>('Dinheiro');
   const [erro, setErro] = useState<string | null>(null);
 
   useEffect(() => {
     if (parcela) {
       setValorTexto(paraTexto(obterSaldoParcela(parcela)));
       setFoto(null);
+      setForma('Dinheiro');
       setErro(null);
     }
   }, [parcela]);
@@ -71,7 +83,7 @@ export const PaymentDrawer: React.FC<PaymentDrawerProps> = ({
     if (isNaN(valor) || valor <= 0) return setErro('Digite quanto o cliente pagou.'); // RN-25
     if (Math.round(valor * 100) / 100 !== valor) return setErro('Use no máximo 2 casas depois da vírgula.'); // RN-21
     if (valor > saldo) return setErro(`O valor passa do que falta pagar (${formatarMoeda(saldo)}).`); // RN-26
-    onConfirmarPagamento(parcela.id, valor, foto ?? undefined);
+    onConfirmarPagamento(parcela.id, valor, forma, foto ?? undefined);
     onFechar();
   };
 
@@ -218,6 +230,37 @@ export const PaymentDrawer: React.FC<PaymentDrawerProps> = ({
             )}
           </div>
 
+          {/* Forma de pagamento: dividido = confirmar uma parte, abrir de novo e confirmar o resto em outra forma */}
+          <div>
+            <p className="mb-1.5 text-sm font-semibold text-slate-800">Como pagou?</p>
+            <div className="grid grid-cols-5 gap-1.5" role="radiogroup" aria-label="Forma de pagamento">
+              {FORMAS.map((f) => {
+                const Icone = f.icone;
+                const ativa = forma === f.id;
+                return (
+                  <button
+                    key={f.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={ativa}
+                    onClick={() => setForma(f.id)}
+                    className={`btn-tactile flex flex-col items-center gap-1 rounded-xl py-2 text-xs font-semibold ${
+                      ativa ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                    }`}
+                  >
+                    <Icone className="h-4 w-4" />
+                    {NOME_FORMA[f.id]}
+                  </button>
+                );
+              })}
+            </div>
+            {!quita && valorValido && (
+              <p className="mt-1.5 text-xs text-slate-500">
+                Pagou uma parte em outra forma? Confirme esta parte e depois registre o resto.
+              </p>
+            )}
+          </div>
+
           {/* Foto do recibo (opcional) */}
           <button
             type="button"
@@ -247,7 +290,9 @@ export const PaymentDrawer: React.FC<PaymentDrawerProps> = ({
               <ul className="divide-y divide-slate-100 rounded-lg border border-slate-200 text-sm">
                 {parcela.pagamentos.map((p) => (
                   <li key={p.id} className="flex justify-between px-3 py-2 tabular-nums">
-                    <span className="text-slate-600">{formatarDataCurta(p.recebidoEm)}</span>
+                    <span className="text-slate-600">
+                      {formatarDataCurta(p.recebidoEm)} · {NOME_FORMA[p.forma ?? 'Dinheiro']}
+                    </span>
                     <span className="font-semibold text-slate-900">{formatarMoeda(p.valor)}</span>
                   </li>
                 ))}

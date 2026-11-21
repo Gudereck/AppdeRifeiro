@@ -1,5 +1,12 @@
 import { Cliente, Loja, Parcela, Usuario, Venda } from '../types/domain';
-import { diasDeAtrasoParcela, obterSaldoParcela, parcelaEstaAtrasada } from './calculadoraParcelas';
+import {
+  aguardandoAcerto,
+  diasDeAtrasoAcerto,
+  diasDeAtrasoParcela,
+  obterSaldoParcela,
+  parcelaEstaAtrasada,
+  valorDosItens,
+} from './calculadoraParcelas';
 
 /**
  * Rota de cobrança do dia (seção 7 do doc, RN-33 a RN-39).
@@ -18,7 +25,11 @@ export interface CobrancaDoCliente {
   cliente: Cliente;
   /** Parcelas atrasadas ou que vencem hoje, a mais antiga primeiro. */
   parcelas: { parcela: Parcela; venda: Venda }[];
+  /** Consignados com acerto marcado para hoje ou atrasado: visita necessária mesmo sem parcela. */
+  acertos: Venda[];
   totalDevido: number;
+  /** Valor da mercadoria deixada que precisa ser acertada. */
+  valorEmAcerto: number;
   diasAtraso: number; // 0 = só vence hoje
 }
 
@@ -73,14 +84,24 @@ export function cobrancasDoDia(clientes: Cliente[], vendas: Venda[], hoje: strin
         .flatMap((venda) => venda.parcelas.map((parcela) => ({ parcela, venda })))
         .filter(({ parcela }) => obterSaldoParcela(parcela) > 0 && (parcelaEstaAtrasada(parcela, hoje) || parcela.vencimento === hoje))
         .sort((a, b) => a.parcela.vencimento.localeCompare(b.parcela.vencimento));
+      // Consignado: o acerto marcado para hoje (ou atrasado) também é visita da rota
+      const acertos = vendas
+        .filter((v) => v.clienteId === cliente.id && aguardandoAcerto(v) && !!v.previsaoAcerto && v.previsaoAcerto <= hoje)
+        .sort((a, b) => a.previsaoAcerto!.localeCompare(b.previsaoAcerto!));
       return {
         cliente,
         parcelas,
+        acertos,
         totalDevido: Math.round(parcelas.reduce((s, p) => s + obterSaldoParcela(p.parcela), 0) * 100) / 100,
-        diasAtraso: Math.max(0, ...parcelas.map((p) => diasDeAtrasoParcela(p.parcela, hoje))),
+        valorEmAcerto: Math.round(acertos.reduce((s, v) => s + valorDosItens(v), 0) * 100) / 100,
+        diasAtraso: Math.max(
+          0,
+          ...parcelas.map((p) => diasDeAtrasoParcela(p.parcela, hoje)),
+          ...acertos.map((v) => diasDeAtrasoAcerto(v, hoje)),
+        ),
       };
     })
-    .filter((c) => c.parcelas.length > 0);
+    .filter((c) => c.parcelas.length > 0 || c.acertos.length > 0);
 }
 
 function ordenarMaisCurta(partida: Ponto, itens: CobrancaDoCliente[]): CobrancaDoCliente[] {

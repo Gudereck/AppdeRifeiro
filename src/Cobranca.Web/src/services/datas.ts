@@ -31,3 +31,9 @@ export function quandoRelativo(hoje: string, data: string): string {
   if (d === -1) return 'ontem';
   return d > 0 ? `em ${d} dias` : `há ${-d} dias`;
 }
+
+/** Soma dias a uma data YYYY-MM-DD. */
+export function somarDias(iso: string, dias: number): string {
+  const [a, m, d] = iso.split('-').map(Number);
+  return new Date(Date.UTC(a, m - 1, d + dias)).toISOString().slice(0, 10);
+}

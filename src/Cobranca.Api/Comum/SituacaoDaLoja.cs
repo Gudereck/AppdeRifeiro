@@ -8,19 +8,18 @@ namespace Cobranca.Api.Comum;
 public static class SituacaoDaLoja
 {
     /// <summary>
-    /// RN-03: situação pela assinatura aberta da loja (ou a mais recente, se todas foram canceladas).
-    /// Loja sem nenhuma assinatura conta como cancelada: não tem contrato.
+    /// RN-03: situação pela assinatura mais recente da loja. Null quando a loja ainda não tem assinatura.
     /// </summary>
-    public static async Task<SituacaoAssinatura> Calcular(CobrancaDbContext db, Guid lojaId, DateOnly hoje)
+    public static async Task<SituacaoAssinatura?> Calcular(CobrancaDbContext db, Guid lojaId, DateOnly hoje, CancellationToken ct = default)
     {
-        var assinatura = await db.Assinaturas
+        var assinatura = await db.Assinaturas.AsNoTracking()
             .Include(a => a.Mensalidades)
             .Where(a => a.LojaId == lojaId)
-            .OrderBy(a => a.CanceladaEm == null ? 0 : 1)
-            .ThenByDescending(a => a.Inicio)
-            .FirstOrDefaultAsync();
-        return assinatura?.Situacao(hoje) ?? SituacaoAssinatura.Cancelada;
+            .OrderByDescending(a => a.Inicio)
+            .FirstOrDefaultAsync(ct);
+        return assinatura?.Situacao(hoje);
     }
 
-    public static bool PermiteLogin(SituacaoAssinatura s) => Assinatura.PermiteLogin(s);
+    /// <summary>RN-05: só a loja com o plano cancelado fica de fora (sem assinatura ainda entra).</summary>
+    public static bool PermiteLogin(SituacaoAssinatura? s) => s is null || Assinatura.PermiteLogin(s.Value);
 }

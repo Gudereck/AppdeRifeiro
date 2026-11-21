@@ -14,10 +14,6 @@ public static class ConferenciaDeAmbiente
     private static readonly string[] SenhasConhecidas =
         ["troque_esta_senha", "cobranca_dev", "cobranca", "postgres", "123456", "senha", "password"];
 
-    private const string ChaveDeExemplo = "troque_por_uma_chave_aleatoria_de_32_ou_mais_caracteres";
-
-    public const int TamanhoMinimoSenhaAdmin = 10;
-
     public static void Conferir(IConfiguration config, IHostEnvironment ambiente, ILogger log)
     {
         var problemas = new List<string>();
@@ -32,16 +28,18 @@ public static class ConferenciaDeAmbiente
                 problemas.Add("A senha do banco é fraca ou já apareceu no repositório. Use uma aleatória: openssl rand -hex 24");
         }
 
-        var chave = config["Jwt:Chave"] ?? "";
-        if (Encoding.UTF8.GetByteCount(chave) < 32 || chave == ChaveDeExemplo)
-            problemas.Add("Jwt__Chave está vazia, curta ou é a do exemplo. Gere com: openssl rand -hex 32");
+        var chave = config["JWT_CHAVE"] ?? "";
+        if (Encoding.UTF8.GetByteCount(chave) < 32)
+            problemas.Add("JWT_CHAVE está vazia ou curta (mínimo 32 caracteres). Gere com: openssl rand -hex 32");
 
-        var senhaAdmin = config["Admin:Senha"];
-        if (!string.IsNullOrEmpty(senhaAdmin) && senhaAdmin.Length < TamanhoMinimoSenhaAdmin)
-            problemas.Add($"Admin__Senha precisa de pelo menos {TamanhoMinimoSenhaAdmin} caracteres.");
-
-        if (config.GetValue<bool>("SEMEAR_DEMO") && ambiente.IsProduction())
-            log.Configuracao("SEMEAR_DEMO=true em produção: as contas de demonstração (senha 123456, inclusive um administrador) estão ativas. Desligue antes de ter clientes de verdade.");
+        var adminEmail = config["ADMIN_EMAIL"];
+        var adminHash = config["ADMIN_SENHA_HASH"];
+        if (string.IsNullOrWhiteSpace(adminEmail) != string.IsNullOrWhiteSpace(adminHash))
+            problemas.Add("ADMIN_EMAIL e ADMIN_SENHA_HASH precisam estar os dois preenchidos (ou os dois vazios). Use o comando criar-admin.");
+        else if (!string.IsNullOrWhiteSpace(adminHash) && !HashValido(adminHash))
+            problemas.Add("ADMIN_SENHA_HASH não é um hash válido. Gere com o comando criar-admin (nunca coloque a senha em si).");
+        else if (string.IsNullOrWhiteSpace(adminEmail))
+            log.Configuracao("Administrador não configurado: ninguém entra como Admin. Rode o comando criar-admin.");
 
         if (problemas.Count == 0) return;
 
@@ -49,5 +47,19 @@ public static class ConferenciaDeAmbiente
         if (!ambiente.IsDevelopment())
             throw new InvalidOperationException(
                 "Configuração insegura, a API não vai subir:\n- " + string.Join("\n- ", problemas));
+    }
+
+    /// <summary>Hash do ASP.NET Identity v3: base64 que começa com o byte 0x01.</summary>
+    private static bool HashValido(string hash)
+    {
+        try
+        {
+            var bytes = Convert.FromBase64String(hash.Trim());
+            return bytes.Length >= 13 && bytes[0] == 0x01;
+        }
+        catch (FormatException)
+        {
+            return false;
+        }
     }
 }

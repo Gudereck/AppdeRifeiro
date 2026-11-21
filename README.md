@@ -43,9 +43,9 @@ cd src/Cobranca.Web && npm install && npm run dev
 mandam esse token no header `Authorization: Bearer ...`, e a loja de cada consulta vem dele (RN-02).
 
 - Senhas guardadas só como hash (RN-06). Usuário desativado (RN-07) e loja com plano cancelado (RN-05) não entram.
-- No máximo 10 tentativas de login por minuto por IP.
-- Com `SEMEAR_DEMO=true`, a API cria as lojas e contas de demonstração da tela de login (senha `123456`).
-- `Admin__Email` e `Admin__Senha` criam o administrador do sistema ao subir a API (só se ainda não existir).
+- No máximo 10 tentativas de login por minuto por IP, e 5 senhas erradas travam o e-mail por 15 minutos.
+- O administrador do sistema fica no `.env` (`ADMIN_EMAIL` e `ADMIN_SENHA_HASH`, só o hash). Para criar:
+  `dotnet run --project src/Cobranca.Api -- criar-admin` (na VPS: `deploy/criar-admin.sh`).
 
 ## Segurança
 
@@ -58,8 +58,8 @@ Passo a passo em [docs/deploy-vps.md](docs/deploy-vps.md).
 
 ## Provisório
 
-- O login é real, mas as telas ainda mostram os dados de exemplo (`src/Cobranca.Web/src/data/mockData.ts`):
-  a pessoa logada é ligada à conta de exemplo com o mesmo e-mail.
+- As telas ainda usam os dados de exemplo (`src/Cobranca.Web/src/data/mockData.ts`). Só o administrador entra
+  pela API; as contas das lojas de exemplo entram com a senha de demonstração, sem passar pelo servidor.
 - Pagamento acima do saldo é recusado (dúvida em aberto "Pagamento a mais").
 - Máximo de 12 parcelas (suposição das dúvidas em aberto).
 - App do vendedor (offline): tecnologia ainda não escolhida.

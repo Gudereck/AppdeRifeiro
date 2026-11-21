@@ -1,4 +1,6 @@
 import React, { useMemo, useState } from 'react';
+import { Avatar } from './NovaVenda';
+import { Marca } from './VendedorApp';
 import {
   AlertTriangle,
   Ban,
@@ -22,7 +24,10 @@ import {
 } from 'lucide-react';
 import { Cliente, Loja, Parcela, Produto, StatusAssinatura, Usuario, Venda } from '../types/domain';
 import {
+  aguardandoAcerto,
   calcularTotalVenda,
+  diasDeAtrasoAcerto,
+  valorDosItens,
   diasDeAtrasoParcela,
   formatarDataCurta,
   formatarMoeda,
@@ -208,23 +213,24 @@ export const OwnerDashboard: React.FC<OwnerDashboardProps> = ({
   ];
 
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div className="min-h-screen">
       {/* Cabeçalho: onde estou e que dia é hoje */}
-      <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-4 sm:px-6">
-          <div className="min-w-0">
-            <p className="text-xs font-semibold uppercase tracking-wide text-emerald-700">Painel do dono</p>
-            <h1 className="truncate text-lg font-bold text-slate-900 sm:text-xl">{loja.nome}</h1>
-          </div>
+      <header className="faixa-marca text-white">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 pt-4 sm:px-6">
+          <Marca />
           <div className="flex items-center gap-4">
-            <p className="hidden items-center gap-2 text-sm text-slate-600 sm:inline-flex">
-              <CalendarDays className="h-4 w-4 text-slate-500" />
+            <p className="hidden items-center gap-2 text-sm text-emerald-100/80 sm:inline-flex">
+              <CalendarDays className="h-4 w-4" />
               <span className="first-letter:uppercase">{dataPorExtenso(hoje)}</span>
             </p>
             <BotaoSair nome={usuarioNome} onSair={onSair} />
           </div>
         </div>
 
+        <div className="mx-auto max-w-6xl px-4 pb-4 pt-5 sm:px-6">
+          <p className="text-xs font-semibold uppercase tracking-wider text-emerald-200/90">Painel do dono</p>
+          <h1 className="truncate text-2xl font-bold tracking-tight">{loja.nome}</h1>
+        </div>
         <nav className="mx-auto max-w-6xl px-2 sm:px-4" aria-label="Seções do painel">
           <div className="sem-barra flex gap-1 overflow-x-auto">
             {abas.map((a) => {
@@ -236,18 +242,17 @@ export const OwnerDashboard: React.FC<OwnerDashboardProps> = ({
                   type="button"
                   onClick={() => setAba(a.id)}
                   aria-current={ativa ? 'page' : undefined}
-                  className={`relative inline-flex shrink-0 items-center gap-2 px-3 py-3 text-sm font-semibold transition-colors sm:px-4 ${
-                    ativa ? 'text-emerald-700' : 'text-slate-600 hover:text-slate-900'
+                  className={`btn-tactile relative inline-flex shrink-0 items-center gap-2 rounded-t-xl px-3 py-2.5 text-sm font-semibold sm:px-4 ${
+                    ativa ? 'bg-[#f3f5f4] text-emerald-800' : 'text-white/75 hover:bg-white/10 hover:text-white'
                   }`}
                 >
                   <Icon className="h-4 w-4" />
                   {a.label}
                   {!!a.alerta && (
-                    <span className="rounded-full bg-red-100 px-1.5 text-xs font-bold text-red-700 tabular-nums">
+                    <span className="rounded-full bg-red-500 px-1.5 text-xs font-bold text-white tabular-nums">
                       {a.alerta}
                     </span>
                   )}
-                  {ativa && <span className="absolute inset-x-2 -bottom-px h-0.5 rounded-full bg-emerald-600" />}
                 </button>
               );
             })}
@@ -317,7 +322,9 @@ export const OwnerDashboard: React.FC<OwnerDashboardProps> = ({
               />
             </div>
 
-            <div className="rounded-xl border border-slate-200 bg-white">
+            <ConsignadosPendentes vendas={vendas} clientes={clientes} usuarios={usuarios} hoje={hoje} />
+
+            <div className="card">
               <div className="flex flex-col gap-3 border-b border-slate-200 p-4 md:flex-row md:items-center md:justify-between">
                 <div>
                   <h2 className="text-base font-bold text-slate-900">Quem precisa pagar</h2>
@@ -479,7 +486,7 @@ export const OwnerDashboard: React.FC<OwnerDashboardProps> = ({
                   return (
                     <div
                       key={v.id}
-                      className={`flex flex-col rounded-xl border border-slate-200 bg-white p-5 ${v.ativo ? '' : 'opacity-70'}`}
+                      className={`flex flex-col card p-5 ${v.ativo ? '' : 'opacity-70'}`}
                     >
                       <div className="flex items-start justify-between gap-3">
                         <div className="min-w-0">
@@ -530,7 +537,7 @@ export const OwnerDashboard: React.FC<OwnerDashboardProps> = ({
         {aba === 'configuracoes' && (
           <section className="animate-emil-enter grid grid-cols-1 gap-6 lg:grid-cols-2">
             {/* RN-03 a RN-05 */}
-            <div className="rounded-xl border border-slate-200 bg-white p-5">
+            <div className="card p-5">
               <h2 className="text-base font-bold text-slate-900">Plano da loja</h2>
               <p className="text-sm text-slate-600">A mensalidade que a loja paga para usar o sistema.</p>
               <div
@@ -560,7 +567,7 @@ export const OwnerDashboard: React.FC<OwnerDashboardProps> = ({
 
             <div className="space-y-6">
               {/* RN-29 a RN-31 */}
-              <div className="rounded-xl border border-slate-200 bg-white p-5">
+              <div className="card p-5">
                 <div className="flex items-start justify-between gap-4">
                   <div>
                     <h2 className="text-base font-bold text-slate-900">Multa e juros por atraso</h2>
@@ -595,7 +602,7 @@ export const OwnerDashboard: React.FC<OwnerDashboardProps> = ({
               </div>
 
               {/* RN-36 */}
-              <div className="rounded-xl border border-slate-200 bg-white p-5">
+              <div className="card p-5">
                 <h2 className="text-base font-bold text-slate-900">Rota de cobrança</h2>
                 <p className="text-sm text-slate-600">Tempo médio em cada casa, usado para montar a rota do dia.</p>
                 <div className="mt-4 max-w-[12rem]">
@@ -622,11 +629,12 @@ export const OwnerDashboard: React.FC<OwnerDashboardProps> = ({
 export function BotaoSair({ nome, onSair }: { nome: string; onSair: () => void }) {
   return (
     <div className="flex items-center gap-2">
-      <span className="hidden max-w-[12rem] truncate text-sm font-medium text-slate-700 md:block">{nome}</span>
+      <Avatar nome={nome} claro />
+      <span className="hidden max-w-[12rem] truncate text-sm font-medium text-white/90 md:block">{nome}</span>
       <button
         type="button"
         onClick={onSair}
-        className="btn-tactile inline-flex items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+        className="btn-tactile inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium text-white/85 ring-1 ring-inset ring-white/20 hover:bg-white/10"
       >
         <LogOut className="h-4 w-4" /> Sair
       </button>
@@ -655,15 +663,15 @@ function Resumo(props: {
     <button
       type="button"
       onClick={props.onClick}
-      className="btn-tactile rounded-xl border border-slate-200 bg-white p-4 text-left hover:border-slate-300 hover:shadow-sm"
+      className="btn-tactile card p-4 text-left hover:-translate-y-0.5"
     >
       <div className="flex items-center gap-2">
-        <span className={`inline-flex h-7 w-7 items-center justify-center rounded-lg ${tom.icone}`}>
+        <span className={`inline-flex h-8 w-8 items-center justify-center rounded-xl ${tom.icone}`}>
           <Icon className="h-4 w-4" />
         </span>
         <span className="text-sm font-semibold text-slate-700">{props.titulo}</span>
       </div>
-      <p className={`mt-2 text-xl font-bold tabular-nums sm:text-2xl ${tom.valor}`}>{props.valor}</p>
+      <p className={`mt-3 text-xl font-bold tracking-tight tabular-nums sm:text-2xl ${tom.valor}`}>{props.valor}</p>
       <p className="text-sm text-slate-600">{props.detalhe}</p>
     </button>
   );
@@ -845,7 +853,7 @@ function AbaProdutos(props: {
           </div>
         )}
 
-        <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white">
+        <ul className="divide-y divide-slate-100 card">
           {ordenados.map((prod) => {
             const acabou = prod.ativo && prod.estoque <= 0;
             return (
@@ -961,7 +969,7 @@ function AbaProdutos(props: {
         </ul>
       </div>
 
-      <form onSubmit={salvar} className="h-fit space-y-4 rounded-xl border border-slate-200 bg-white p-5">
+      <form onSubmit={salvar} className="h-fit space-y-4 card p-5">
         <div>
           <h2 className="text-base font-bold text-slate-900">Novo produto</h2>
           <p className="text-sm text-slate-600">Mudar o preço depois não altera vendas já feitas.</p>
@@ -1027,5 +1035,68 @@ function AbaProdutos(props: {
         </button>
       </form>
     </section>
+  );
+}
+
+// ------------------------------------------------------------------
+// Consignado: mercadoria deixada com o cliente, esperando o acerto
+
+function ConsignadosPendentes(props: { vendas: Venda[]; clientes: Cliente[]; usuarios: Usuario[]; hoje: string }) {
+  const pendentes = props.vendas
+    .filter(aguardandoAcerto)
+    .sort((a, b) => (a.previsaoAcerto ?? '').localeCompare(b.previsaoAcerto ?? ''));
+  if (pendentes.length === 0) return null;
+  const totalDeixado = pendentes.reduce((s, v) => s + valorDosItens(v), 0);
+  const atrasados = pendentes.filter((v) => diasDeAtrasoAcerto(v, props.hoje) > 0).length;
+
+  return (
+    <div className="card overflow-hidden">
+      <div className="flex flex-col gap-1 border-b border-slate-200 bg-sky-50 p-4 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <h2 className="text-base font-bold text-sky-950">Consignado esperando acerto</h2>
+          <p className="text-sm text-sky-900">
+            Mercadoria que está com os clientes. Só vira venda no acerto, quando o cliente diz o que ficou.
+          </p>
+        </div>
+        <p className="text-sm font-semibold text-sky-950 tabular-nums">
+          {formatarMoeda(totalDeixado)} na rua{atrasados > 0 ? ` · ${plural(atrasados, 'acerto atrasado', 'acertos atrasados')}` : ''}
+        </p>
+      </div>
+      <ul className="divide-y divide-slate-100">
+        {pendentes.map((v) => {
+          const cliente = props.clientes.find((c) => c.id === v.clienteId);
+          const vendedor = props.usuarios.find((u) => u.id === v.vendedorId);
+          const atraso = diasDeAtrasoAcerto(v, props.hoje);
+          const hoje = v.previsaoAcerto === props.hoje;
+          return (
+            <li key={v.id} className="flex flex-col gap-2 p-4 sm:flex-row sm:items-center">
+              <div className="min-w-0 flex-1">
+                <p className="font-semibold text-slate-900">{cliente?.nome ?? 'Cliente'}</p>
+                <p className="truncate text-sm text-slate-600">
+                  {v.itens.map((i) => `${i.quantidade}× ${i.nomeProduto}`).join(', ')}
+                </p>
+                <p className="text-xs text-slate-500">
+                  Deixado em {formatarDataCurta(v.criadaEm)} · vendedor {vendedor?.nome.split(' ')[0] ?? '—'}
+                </p>
+              </div>
+              <div className="flex items-center gap-3 sm:flex-col sm:items-end sm:gap-1">
+                <span className="font-bold tabular-nums text-slate-900">{formatarMoeda(valorDosItens(v))}</span>
+                <span
+                  className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
+                    atraso > 0 ? 'bg-red-50 text-red-700' : hoje ? 'bg-amber-50 text-amber-800' : 'bg-slate-100 text-slate-700'
+                  }`}
+                >
+                  {atraso > 0
+                    ? `Acerto atrasado há ${plural(atraso, 'dia', 'dias')}`
+                    : hoje
+                      ? 'Acerto hoje'
+                      : `Acerto em ${formatarDataCurta(v.previsaoAcerto!)}`}
+                </span>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
   );
 }

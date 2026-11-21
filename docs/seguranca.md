@@ -11,11 +11,11 @@ Cada proteção abaixo foi testada contra a aplicação rodando no Docker, como 
 | Item | Situação | O que foi feito |
 |---|---|---|
 | Login seguro | Feito | Token assinado de 12 h; senha errada e e-mail inexistente dão a mesma resposta no mesmo tempo; usuário desativado e loja cancelada barrados; sessão conferida no banco a cada requisição |
-| Senhas com hash | Feito | PBKDF2-SHA512 com sal e 100 mil iterações (padrão do ASP.NET Identity). O banco nunca vê a senha |
+| Senhas com hash | Feito | PBKDF2-SHA512 com sal e 100 mil iterações (padrão do ASP.NET Identity). Nem o banco nem o `.env` guardam a senha |
 | Limite de requisições | Feito | Login: 10/min por IP **e** 5 erros em 15 min por e-mail; API inteira: 300/min por IP. IP falso no cabeçalho é ignorado |
 | Rotas de admin trancadas | Feito | Toda rota exige login por padrão; `/admin/*` exige perfil Admin. Dono e vendedor recebem 403 |
 | Chaves escondidas | Feito | Nenhuma chave no site. Segredos só no `.env` da VPS (permissão 600) e nos secrets do GitHub |
-| Variáveis de ambiente | Feito | Em produção a API **não sobe** com senha do banco fraca/conhecida, chave de token curta/de exemplo ou senha de admin curta |
+| Variáveis de ambiente | Feito | Em produção a API **não sobe** com senha do banco fraca/conhecida, `JWT_CHAVE` curta ou hash do administrador inválido/pela metade |
 | Banco protegido | Feito | Sem porta aberta na VPS; no computador de desenvolvimento, só `127.0.0.1`; senha aleatória de 48 caracteres; cada loja só enxerga os próprios dados (filtro + chaves compostas) |
 | Consultas parametrizadas | Feito (já era) | Todo acesso ao banco é pelo EF Core; não existe SQL montado à mão fora das migrations |
 | Validação no servidor | Feito | Login confere formato e tamanho; regras de negócio validadas nas classes do domínio; corpo da requisição limitado a 1 MB |
@@ -76,9 +76,9 @@ do banco local de desenvolvimento. Ela continua no histórico. Por que isso não
 
 Não precisa reescrever o histórico. Se você usa `cobranca_dev` no seu computador, pode trocar no seu `.env`, mas é opcional.
 
-A senha `123456` das contas de demonstração é pública de propósito. Com `SEMEAR_DEMO=true`, inclusive um
-administrador entra com ela. **Antes de ter clientes de verdade:** `SEMEAR_DEMO=false` no `.env` da VPS e apagar
-essas contas do banco.
+A senha `123456` das contas de demonstração das lojas é pública de propósito. Essas contas existem só no navegador,
+com dados de exemplo, e não passam pela API nem dão acesso a dados reais. O administrador é a única conta que
+entra pela API, e a dele fica no `.env` da VPS, só como hash, criada com `deploy/criar-admin.sh`.
 
 ## Monitoramento
 
@@ -144,8 +144,8 @@ Rodados contra a stack completa no Docker (Caddy + API + PostgreSQL), em modo pr
   - os 9 eventos aparecendo no log, sem nenhuma senha, chave ou token.
 - **Navegador (Playwright):** login, erros na tela, sessão ao recarregar, token adulterado, painel do dono e app do
   vendedor, com **zero violações da CSP**. O mapa da rota carrega com a CSP ligada.
-- **Conferência de ambiente:** com `cobranca_dev`, a chave de exemplo e uma senha de admin curta, a API se recusou a
-  subir e listou os três problemas.
+- **Conferência de ambiente:** com `cobranca_dev`, uma `JWT_CHAVE` curta e um hash de administrador inválido, a API
+  se recusou a subir e listou os três problemas.
 - **IP falso** no cabeçalho `X-Forwarded-For`: ignorado; o limite continuou valendo.
 - **Imagens Docker:** sem `.env`, chaves ou `.pdb`; a API roda com usuário sem privilégios.
 - **Testes do domínio:** 49 passando.

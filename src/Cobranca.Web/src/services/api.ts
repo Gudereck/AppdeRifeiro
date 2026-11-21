@@ -1,129 +1,78 @@
-// Cliente da API. Em produção o Caddy repassa /api para a API; no `npm run dev`
-// o Vite faz o mesmo (vite.config.ts).
+// Conversa com a API .NET. Em desenvolvimento o Vite repassa /api para a API (ver vite.config.ts).
 
-import type { PerfilUsuario } from '../types/domain';
-
-const BASE = '/api';
-const CHAVE_SESSAO = 'rotacred.sessao';
-
-/** Quem está logado, como a API devolve. */
-export interface UsuarioLogado {
+export interface UsuarioDaApi {
   id: string;
   nome: string;
   email: string;
-  perfil: PerfilUsuario;
+  perfil: 'Admin' | 'Dono' | 'Vendedor';
   lojaId: string | null;
-  lojaNome: string | null;
 }
 
-interface Sessao {
+interface RespostaLogin {
   token: string;
-  expiraEm: string; // ISO
-  usuario: UsuarioLogado;
+  expiraEm: string;
+  usuario: UsuarioDaApi;
 }
 
-/** Erro com a mensagem que a API mandou (ProblemDetails.title), pronta para mostrar. */
-export class ErroApi extends Error {
-  constructor(
-    public readonly status: number,
-    mensagem: string,
-  ) {
-    super(mensagem);
+const CHAVE_TOKEN = 'rotacred.token';
+
+export type ResultadoLogin = { ok: true; usuario: UsuarioDaApi } | { ok: false; erro: string };
+
+export async function loginNaApi(email: string, senha: string): Promise<ResultadoLogin> {
+  let r: Response;
+  try {
+    r = await fetch('/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, senha }),
+    });
+  } catch {
+    return { ok: false, erro: 'Não foi possível falar com o servidor. Ele está ligado?' };
+  }
+  if (r.status === 429) return { ok: false, erro: 'Muitas tentativas. Espere um minuto e tente de novo.' };
+  if (r.status >= 500 || r.status === 404)
+    return { ok: false, erro: 'Não foi possível falar com o servidor. Ele está ligado?' };
+  const corpo = await r.json().catch(() => null);
+  if (!r.ok) return { ok: false, erro: corpo?.detail ?? 'E-mail ou senha incorretos.' };
+  const dados = corpo as RespostaLogin;
+  guardar(dados.token);
+  return { ok: true, usuario: dados.usuario };
+}
+
+/** Usuário do token guardado, se ainda não venceu. Não fala com o servidor. */
+export function usuarioDoToken(): UsuarioDaApi | null {
+  const token = ler();
+  if (!token) return null;
+  try {
+    const p = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+    if (typeof p.exp !== 'number' || p.exp * 1000 <= Date.now()) {
+      sairDaApi();
+      return null;
+    }
+    return { id: p.sub, nome: p.name, email: p.email, perfil: p.perfil, lojaId: p.loja ?? null };
+  } catch {
+    sairDaApi();
+    return null;
   }
 }
 
-// ---------------------------------------------------------------- sessão
+export function sairDaApi() {
+  guardar(null);
+}
 
-let sessao: Sessao | null = lerSessao();
-
-function lerSessao(): Sessao | null {
+function ler() {
   try {
-    const texto = sessionStorage.getItem(CHAVE_SESSAO);
-    if (!texto) return null;
-    const s = JSON.parse(texto) as Sessao;
-    return new Date(s.expiraEm) > new Date() ? s : null;
+    return sessionStorage.getItem(CHAVE_TOKEN);
   } catch {
     return null;
   }
 }
 
-function gravarSessao(s: Sessao | null) {
-  sessao = s;
+function guardar(token: string | null) {
   try {
-    if (s) sessionStorage.setItem(CHAVE_SESSAO, JSON.stringify(s));
-    else sessionStorage.removeItem(CHAVE_SESSAO);
+    if (token) sessionStorage.setItem(CHAVE_TOKEN, token);
+    else sessionStorage.removeItem(CHAVE_TOKEN);
   } catch {
-    /* navegação privada: só não lembra a sessão ao recarregar */
+    /* navegação privada: o login só não sobrevive ao recarregar */
   }
 }
-
-/** Chamado quando a API recusa o token (expirou, usuário desativado...). */
-let aoPerderSessao: () => void = () => {};
-export const quandoPerderSessao = (f: () => void) => {
-  aoPerderSessao = f;
-};
-
-// ---------------------------------------------------------------- requisições
-
-async function requisitar<T>(metodo: string, caminho: string, corpo?: unknown): Promise<T> {
-  const headers: Record<string, string> = { Accept: 'application/json' };
-  if (corpo !== undefined) headers['Content-Type'] = 'application/json';
-  if (sessao) headers.Authorization = `Bearer ${sessao.token}`;
-
-  let resposta: Response;
-  try {
-    resposta = await fetch(BASE + caminho, {
-      method: metodo,
-      headers,
-      body: corpo === undefined ? undefined : JSON.stringify(corpo),
-    });
-  } catch {
-    throw new ErroApi(0, 'Sem conexão com o servidor. Confira a internet e tente de novo.');
-  }
-
-  if (resposta.status === 401 && sessao) {
-    gravarSessao(null);
-    aoPerderSessao();
-  }
-  if (!resposta.ok) throw new ErroApi(resposta.status, await mensagemDeErro(resposta));
-  if (resposta.status === 204) return undefined as T;
-  return (await resposta.json()) as T;
-}
-
-async function mensagemDeErro(r: Response): Promise<string> {
-  if (r.status === 429) return 'Muitas tentativas. Espere um minuto e tente de novo.';
-  try {
-    const p = (await r.json()) as { title?: string; detail?: string };
-    if (p.detail || p.title) return p.detail ?? p.title!;
-  } catch {
-    /* resposta sem corpo JSON */
-  }
-  return r.status >= 500 ? 'O servidor teve um problema. Tente de novo em instantes.' : `Erro ${r.status}.`;
-}
-
-// ---------------------------------------------------------------- autenticação
-
-export const auth = {
-  usuarioDaSessao: (): UsuarioLogado | null => sessao?.usuario ?? null,
-
-  async entrar(email: string, senha: string): Promise<UsuarioLogado> {
-    const s = await requisitar<Sessao>('POST', '/auth/login', { email, senha });
-    gravarSessao(s);
-    return s.usuario;
-  },
-
-  /** Confere com a API se a sessão guardada ainda vale. */
-  async conferir(): Promise<UsuarioLogado | null> {
-    if (!sessao) return null;
-    try {
-      const u = await requisitar<UsuarioLogado>('GET', '/auth/eu');
-      gravarSessao({ ...sessao, usuario: u });
-      return u;
-    } catch (e) {
-      if (e instanceof ErroApi && e.status === 401) return null;
-      return sessao.usuario; // sem internet: segue com a sessão guardada
-    }
-  },
-
-  sair: () => gravarSessao(null),
-};

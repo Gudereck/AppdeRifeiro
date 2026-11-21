@@ -1,25 +1,31 @@
+using System.IdentityModel.Tokens.Jwt;
 using System.Threading.RateLimiting;
 using Cobranca.Api.Admin;
 using Cobranca.Api.Autenticacao;
 using Cobranca.Api.Comum;
-using Cobranca.Api.Dados;
 using Cobranca.Api.Seguranca;
 using Cobranca.Infrastructure.Dados;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.IdentityModel.Tokens;
 
 // Lê o .env da raiz do projeto (procura nas pastas acima). NoClobber: uma variável
 // de ambiente real (ex.: no servidor) vale mais que o arquivo. Sem .env, não faz nada.
 DotNetEnv.Env.TraversePath().NoClobber().Load();
+
+// Comando de terminal para cadastrar o administrador do sistema no .env
+if (args.Length > 0 && args[0] == "criar-admin") return CriarAdmin.Executar();
+
+const string SessaoRevogada = "A sessão não vale mais.";
 
 var builder = WebApplication.CreateBuilder(args);
 
 var conexao = builder.Configuration.GetConnectionString("Cobranca")
     ?? throw new InvalidOperationException(
         "Falta a variável ConnectionStrings__Cobranca. Copie .env.example para .env e preencha.");
-var jwt = builder.Configuration.GetSection("Jwt").Get<OpcoesJwt>() ?? new OpcoesJwt();
+var login = new ConfiguracaoLogin(builder.Configuration);
 
 builder.WebHost.ConfigureKestrel(o =>
 {
@@ -33,57 +39,63 @@ builder.Services.AddExceptionHandler<TratamentoDeErros>();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddMemoryCache();
 builder.Services.AddSingleton(TimeProvider.System);
-builder.Services.AddSingleton(jwt);
-builder.Services.AddSingleton<GeradorDeToken>();
+builder.Services.AddSingleton(login);
 builder.Services.AddSingleton<BloqueioDeLogin>();
 builder.Services.AddScoped<ILojaAtual, LojaDoToken>();
 builder.Services.AddDbContext<CobrancaDbContext>(o => o.UseNpgsql(conexao)); // EF Core: consultas sempre parametrizadas
 
-builder.Services
-    .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
-    .AddJwtBearer(o =>
+// RN-06: login com token (JWT) assinado pela JWT_CHAVE
+builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(o =>
+{
+    o.MapInboundClaims = false;
+    o.TokenValidationParameters = new TokenValidationParameters
     {
-        o.MapInboundClaims = false; // mantém os nomes curtos do token ("sub", "perfil", "loja_id")
-        o.TokenValidationParameters = jwt.ParametrosDeValidacao();
-        o.Events = new JwtBearerEvents
+        ValidIssuer = ConfiguracaoLogin.Emissor,
+        ValidAudience = ConfiguracaoLogin.Emissor,
+        IssuerSigningKey = login.Chave,
+        NameClaimType = "name",
+        RoleClaimType = LoginEndpoints.ClaimPerfil,
+        ClockSkew = TimeSpan.FromMinutes(1),
+    };
+    o.Events = new JwtBearerEvents
+    {
+        // Token com assinatura válida: confere no banco se a pessoa ainda pode entrar.
+        OnTokenValidated = async ctx =>
         {
-            // Token com assinatura válida: confere no banco se a pessoa ainda pode entrar.
-            OnTokenValidated = async ctx =>
+            var http = ctx.HttpContext;
+            var db = http.RequestServices.GetRequiredService<CobrancaDbContext>();
+            var hoje = http.RequestServices.GetRequiredService<TimeProvider>().Hoje();
+            var usuario = await VerificacaoDeSessao.Conferir(ctx.Principal!, db, login, hoje, http.RequestAborted);
+            if (usuario is null)
             {
-                var http = ctx.HttpContext;
-                var db = http.RequestServices.GetRequiredService<CobrancaDbContext>();
-                var hoje = http.RequestServices.GetRequiredService<TimeProvider>().Hoje();
-                var usuario = await VerificacaoDeSessao.Conferir(ctx.Principal!, db, hoje);
-                if (usuario is null)
-                {
-                    Log(http).SessaoRevogada(ctx.Principal!.FindFirst(Claims.Id)?.Value, http.Request.Path, http.Ip());
-                    ctx.Fail("A sessão não vale mais.");
-                    return;
-                }
-                VerificacaoDeSessao.Guardar(http, usuario);
-            },
-            OnAuthenticationFailed = ctx =>
-            {
-                if (ctx.Exception.Message != "A sessão não vale mais.")
-                    Log(ctx.HttpContext).TokenInvalido(ctx.Exception.GetType().Name, ctx.HttpContext.Request.Path, ctx.HttpContext.Ip());
-                return Task.CompletedTask;
-            },
-            OnForbidden = ctx =>
-            {
-                var u = ctx.HttpContext.User;
-                Log(ctx.HttpContext).AcessoNegado(u.FindFirst(Claims.Id)?.Value, u.FindFirst(Claims.Perfil)?.Value,
-                    ctx.HttpContext.Request.Path, ctx.HttpContext.Ip());
-                return Task.CompletedTask;
-            },
-        };
-    });
+                Log(http).SessaoRevogada(ctx.Principal!.FindFirst(JwtRegisteredClaimNames.Sub)?.Value, http.Request.Path, http.Ip());
+                ctx.Fail(SessaoRevogada);
+                return;
+            }
+            VerificacaoDeSessao.Guardar(http, usuario);
+        },
+        OnAuthenticationFailed = ctx =>
+        {
+            if (ctx.Exception.Message != SessaoRevogada)
+                Log(ctx.HttpContext).TokenInvalido(ctx.Exception.GetType().Name, ctx.HttpContext.Request.Path, ctx.HttpContext.Ip());
+            return Task.CompletedTask;
+        },
+        OnForbidden = ctx =>
+        {
+            var u = ctx.HttpContext.User;
+            Log(ctx.HttpContext).AcessoNegado(u.FindFirst(JwtRegisteredClaimNames.Sub)?.Value,
+                u.FindFirst(LoginEndpoints.ClaimPerfil)?.Value, ctx.HttpContext.Request.Path, ctx.HttpContext.Ip());
+            return Task.CompletedTask;
+        },
+    };
+});
 
 builder.Services.AddAuthorizationBuilder()
     // Padrão: toda rota exige login. Uma rota aberta precisa dizer AllowAnonymous.
     .SetFallbackPolicy(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build())
-    .AddPolicy(Politicas.Admin, p => p.RequireRole("Admin"))
-    .AddPolicy(Politicas.Dono, p => p.RequireRole("Dono").RequireClaim(Claims.LojaId))
-    .AddPolicy(Politicas.Loja, p => p.RequireRole("Dono", "Vendedor").RequireClaim(Claims.LojaId));
+    .AddPolicy(Politicas.Admin, p => p.RequireRole(ConfiguracaoLogin.PerfilAdmin))
+    .AddPolicy(Politicas.Dono, p => p.RequireRole("Dono").RequireClaim(LoginEndpoints.ClaimLoja))
+    .AddPolicy(Politicas.Loja, p => p.RequireRole("Dono", "Vendedor").RequireClaim(LoginEndpoints.ClaimLoja));
 
 builder.Services.AddRateLimiter(o =>
 {
@@ -97,10 +109,10 @@ builder.Services.AddRateLimiter(o =>
     o.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(ctx => RateLimitPartition.GetFixedWindowLimiter(
         ctx.Ip() ?? "desconhecido",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 300, Window = TimeSpan.FromMinutes(1) }));
-    // Login: 10 tentativas por minuto por IP (além do bloqueio por e-mail).
-    o.AddPolicy(LimiteLogin.Politica, ctx => RateLimitPartition.GetFixedWindowLimiter(
+    // Freia quem tenta adivinhar senha: 10 tentativas por minuto por IP (além do bloqueio por e-mail).
+    o.AddPolicy(LoginEndpoints.PoliticaLimite, ctx => RateLimitPartition.GetFixedWindowLimiter(
         ctx.Ip() ?? "desconhecido",
-        _ => new FixedWindowRateLimiterOptions { PermitLimit = LimiteLogin.TentativasPorMinuto, Window = TimeSpan.FromMinutes(1) }));
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = LoginEndpoints.TentativasPorMinuto, Window = TimeSpan.FromMinutes(1) }));
 });
 
 // A API só é alcançada pelo Caddy (rede interna do Docker), então confiamos no IP que ele repassa.
@@ -117,19 +129,15 @@ builder.Services.Configure<ForwardedHeadersOptions>(o =>
 
 var app = builder.Build();
 
-using (var escopo = app.Services.CreateScope())
+// Em produção, para aqui se algo estiver inseguro.
+ConferenciaDeAmbiente.Conferir(app.Configuration, app.Environment,
+    app.Services.GetRequiredService<ILoggerFactory>().CreateLogger(LogSeguranca.Categoria));
+
+// Em produção (docker-compose.prod.yml) as migrations são aplicadas ao subir a API.
+if (app.Configuration.GetValue<bool>("APLICAR_MIGRATIONS"))
 {
-    var log = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger(LogSeguranca.Categoria);
-    ConferenciaDeAmbiente.Conferir(app.Configuration, app.Environment, log); // em produção, para aqui se algo estiver inseguro
-
-    var db = escopo.ServiceProvider.GetRequiredService<CobrancaDbContext>();
-    // Em produção (docker-compose.prod.yml) as migrations são aplicadas ao subir a API.
-    if (app.Configuration.GetValue<bool>("APLICAR_MIGRATIONS"))
-        db.Database.Migrate();
-
-    await Semeador.CriarAdministrador(db, app.Configuration, log);
-    if (app.Configuration.GetValue<bool>("SEMEAR_DEMO"))
-        await Semeador.CriarDemonstracao(db, TimeProvider.System, log);
+    using var escopo = app.Services.CreateScope();
+    escopo.ServiceProvider.GetRequiredService<CobrancaDbContext>().Database.Migrate();
 }
 
 app.UseForwardedHeaders();
@@ -145,10 +153,18 @@ if (app.Environment.IsDevelopment())
 }
 
 app.MapGet("/saude", () => Results.Ok(new { status = "ok" })).AllowAnonymous();
-app.MapAutenticacao();
+app.MapLogin();
 app.MapAdmin();
 
 app.Run();
+return 0;
 
 static ILogger Log(HttpContext http) =>
     http.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger(LogSeguranca.Categoria);
+
+/// <summary>Loja do usuário logado, tirada do token. Sem login (ou admin), fica vazia e nada da loja aparece.</summary>
+internal class LojaDoToken(IHttpContextAccessor http) : ILojaAtual
+{
+    public Guid LojaId =>
+        Guid.TryParse(http.HttpContext?.User.FindFirst(LoginEndpoints.ClaimLoja)?.Value, out var id) ? id : Guid.Empty;
+}

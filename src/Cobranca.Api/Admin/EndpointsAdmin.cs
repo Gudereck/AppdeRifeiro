@@ -24,7 +24,7 @@ public static class EndpointsAdmin
         var resumo = new List<LojaResumo>(lojas.Count);
         foreach (var l in lojas)
             resumo.Add(new LojaResumo(l.Id, l.NomeFantasia, l.Cidade, l.UF, l.CriadaEm,
-                (await SituacaoDaLoja.Calcular(db, l.Id, hoje)).ToString()));
+                (await SituacaoDaLoja.Calcular(db, l.Id, hoje))?.ToString() ?? "SemAssinatura"));
         return Results.Ok(resumo);
     }
 }

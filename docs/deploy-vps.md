@@ -18,7 +18,7 @@ e roda `deploy/remote-deploy.sh` lá. Na primeira vez, esse script instala o Doc
 
 Na VPS, o código fica em `~/appderifeiro/codigo` (substituído a cada deploy) e o `.env` em
 `~/appderifeiro/.env` (criado uma vez; depois o deploy só acrescenta variáveis novas, sem mudar as que existem).
-Lá ficam a senha do banco, a chave dos tokens de login (`Jwt__Chave`) e o `SEMEAR_DEMO`.
+Lá ficam a senha do banco, a chave dos tokens de login (`JWT_CHAVE`) e o administrador (`ADMIN_EMAIL` e `ADMIN_SENHA_HASH`).
 
 ### Configuração (uma vez só)
 
@@ -105,23 +105,18 @@ bash ~/appderifeiro/codigo/deploy/ver-seguranca.sh
 $DC exec -T postgres sh -c 'pg_dump -U "$POSTGRES_USER" "$POSTGRES_DB"' > ~/backup-$(date +%F).sql
 ```
 
-## Contas e administrador
+## Administrador
 
-Com `SEMEAR_DEMO=true` (o padrão gerado pelo deploy), a API cria as contas de demonstração que aparecem na
-tela de login, todas com a senha `123456`, inclusive `admin@rotacred.com.br`.
-
-Para criar o seu administrador, acrescente ao `~/appderifeiro/.env` e rode o deploy de novo:
+Depois do primeiro deploy, entre na VPS por SSH e rode:
 
 ```bash
-Admin__Email=voce@seudominio.com.br
-Admin__Senha=uma-senha-forte
+bash ~/appderifeiro/codigo/deploy/criar-admin.sh
 ```
 
-Ele só é criado se ainda não existir; mudar a senha no `.env` depois não muda a senha no banco.
+Ele pergunta o e-mail e a senha (a senha não aparece na tela), grava no `~/appderifeiro/.env` só o hash dela e
+reinicia a API. Para trocar a senha, rode de novo.
 
 ## Atenção antes de abrir para clientes
 
-- As telas ainda mostram dados de exemplo (`src/Cobranca.Web/src/data/mockData.ts`); só o login usa a API.
-- Troque para `SEMEAR_DEMO=false` e apague as contas de demonstração: com elas, qualquer pessoa entra
-  como administrador com a senha `123456`.
-- Sem domínio não há HTTPS: o tráfego vai sem criptografia.
+- As telas ainda mostram dados de exemplo (`src/Cobranca.Web/src/data/mockData.ts`); só o login do administrador usa a API.
+- Sem domínio não há HTTPS (veja [docs/seguranca.md](seguranca.md#https-o-ponto-que-falta)).

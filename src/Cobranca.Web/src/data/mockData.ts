@@ -588,4 +588,92 @@ export const VENDAS_INICIAIS: Venda[] = [
       },
     ],
   },
+
+  // ---------------- Consignado: mercadoria deixada com o cliente até o acerto ----------------
+
+  // Acerto marcado para hoje (Sr. João - Carlos)
+  {
+    id: 'venda-201',
+    lojaId: LOJA_INICIAL.id,
+    modalidade: 'Consignado',
+    clienteId: 'cli-02',
+    vendedorId: 'u-vend-01',
+    criadaEm: '2026-11-02T14:00:00Z',
+    entrada: 0,
+    previsaoAcerto: '2026-11-17',
+    status: 'AguardandoAcerto',
+    itens: [
+      { id: 'item-201-1', lojaId: LOJA_INICIAL.id, vendaId: 'venda-201', produtoId: 'prod-03', nomeProduto: 'Kit 6 Toalhas de Banho Banhão Fio Penteado', quantidade: 2, precoUnitario: 159.50 },
+      { id: 'item-201-2', lojaId: LOJA_INICIAL.id, vendaId: 'venda-201', produtoId: 'prod-05', nomeProduto: 'Jogo de Lençol King 4 Peças Percal 300 Fios', quantidade: 1, precoUnitario: 175.00 },
+    ],
+    parcelas: [],
+  },
+  // Acerto atrasado 5 dias (Dona Maria - Carlos)
+  {
+    id: 'venda-202',
+    lojaId: LOJA_INICIAL.id,
+    modalidade: 'Consignado',
+    clienteId: 'cli-01',
+    vendedorId: 'u-vend-01',
+    criadaEm: '2026-10-28T10:30:00Z',
+    entrada: 0,
+    previsaoAcerto: '2026-11-12',
+    status: 'AguardandoAcerto',
+    itens: [
+      { id: 'item-202-1', lojaId: LOJA_INICIAL.id, vendaId: 'venda-202', produtoId: 'prod-06', nomeProduto: 'Panela de Pressão Fechamento Externo 4,5L', quantidade: 1, precoUnitario: 145.00 },
+      { id: 'item-202-2', lojaId: LOJA_INICIAL.id, vendaId: 'venda-202', produtoId: 'prod-03', nomeProduto: 'Kit 6 Toalhas de Banho Banhão Fio Penteado', quantidade: 2, precoUnitario: 159.50 },
+    ],
+    parcelas: [],
+  },
+  // Acerto no futuro (Luciana - Carlos)
+  {
+    id: 'venda-203',
+    lojaId: LOJA_INICIAL.id,
+    modalidade: 'Consignado',
+    clienteId: 'cli-03',
+    vendedorId: 'u-vend-01',
+    criadaEm: '2026-11-10T15:20:00Z',
+    entrada: 0,
+    previsaoAcerto: '2026-11-25',
+    status: 'AguardandoAcerto',
+    itens: [
+      { id: 'item-203-1', lojaId: LOJA_INICIAL.id, vendaId: 'venda-203', produtoId: 'prod-01', nomeProduto: 'Jogo de Panelas Antiaderente 7 Peças Turim', quantidade: 1, precoUnitario: 289.90 },
+    ],
+    parcelas: [],
+  },
+  // Já acertado: deixou 3 toalhas, ficou com 2, R$ 19 de desconto; pagou R$ 200 no PIX e ficou devendo R$ 100 (Sônia - Fernanda)
+  {
+    id: 'venda-204',
+    lojaId: LOJA_INICIAL.id,
+    modalidade: 'Consignado',
+    clienteId: 'cli-05',
+    vendedorId: 'u-vend-02',
+    criadaEm: '2026-10-25T11:00:00Z',
+    entrada: 0,
+    previsaoAcerto: '2026-11-10',
+    status: 'Ativa',
+    acerto: {
+      realizadoEm: '2026-11-10T16:00:00Z',
+      realizadoPorId: 'u-vend-02',
+      desconto: 19.00,
+      itens: [{ itemVendaId: 'item-204-1', quantidadeVendida: 2, quantidadeBrinde: 0 }],
+    },
+    itens: [
+      { id: 'item-204-1', lojaId: LOJA_INICIAL.id, vendaId: 'venda-204', produtoId: 'prod-03', nomeProduto: 'Kit 6 Toalhas de Banho Banhão Fio Penteado', quantidade: 3, precoUnitario: 159.50 },
+    ],
+    parcelas: [
+      {
+        id: 'parc-204-1',
+        lojaId: LOJA_INICIAL.id,
+        vendaId: 'venda-204',
+        numero: 1,
+        vencimento: '2026-11-10',
+        valor: 300.00,
+        valorPago: 200.00,
+        pagamentos: [
+          { id: 'pag-204-1a', lojaId: LOJA_INICIAL.id, parcelaId: 'parc-204-1', valor: 200.00, forma: 'Pix', recebidoEm: '2026-11-10T16:05:00Z', recebidoPorId: 'u-vend-02' },
+        ],
+      },
+    ],
+  },
 ];

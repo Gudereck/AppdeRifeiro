@@ -38,13 +38,15 @@ garantir() {
     printf '%s\n' "$2" >> "$APP/.env"
   fi
 }
-garantir Jwt__Chave "# Chave que assina os tokens de login.
-Jwt__Chave=$(openssl rand -hex 32)"
-garantir SEMEAR_DEMO "# Lojas e contas de demonstração (senha 123456). Troque para false antes de ter clientes de verdade.
-SEMEAR_DEMO=true"
+garantir JWT_CHAVE "# Chave que assina os tokens de login.
+JWT_CHAVE=$(openssl rand -hex 32)"
 chmod 600 "$APP/.env" # só o dono do arquivo lê as senhas e a chave
 
 cd "$APP/codigo"
+if ! grep -q "^ADMIN_SENHA_HASH=." "$APP/.env"; then
+  echo ">> Aviso: administrador ainda não configurado. Na VPS, rode: bash $APP/codigo/deploy/criar-admin.sh"
+fi
+
 echo ">> Subindo containers"
 $SUDO docker compose -p appderifeiro --env-file "$APP/.env" -f docker-compose.prod.yml \
   up -d --build --remove-orphans
