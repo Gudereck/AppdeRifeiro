@@ -40,6 +40,9 @@ services:
       # Administrador do sistema (gerado por deploy/criar-admin.sh; só o hash da senha)
       ADMIN_EMAIL: ${ADMIN_EMAIL:-}
       ADMIN_SENHA_HASH: ${ADMIN_SENHA_HASH:-}
+      FOTOS_PASTA: /var/rotacred/fotos
+    volumes:
+      - fotos:/var/rotacred/fotos # fotos de produto, recibo, ocorrência, despesa e assinatura
     depends_on:
       postgres:
         condition: service_healthy
@@ -64,5 +67,6 @@ services:
 
 volumes:
   pgdata:
+  fotos:
   caddy_data:
   caddy_config:

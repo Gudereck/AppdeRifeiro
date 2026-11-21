@@ -1,5 +1,6 @@
 using Cobranca.Api.Autenticacao;
 using Cobranca.Api.Comum;
+using Cobranca.Api.Fotos;
 using Cobranca.Api.Vendas;
 using Cobranca.Domain;
 using Cobranca.Domain.Entidades;
@@ -16,7 +17,8 @@ public record PessoaResumo(Guid Id, string Nome);
 public record VendaResumo(Guid Id, ModalidadeVenda Modalidade, int TotalParcelas);
 public record CobrancaDto(ParcelaDto Parcela, ClienteResumo Cliente, PessoaResumo Vendedor, VendaResumo Venda);
 
-public record PedidoPagamento(Guid? Id, decimal Valor, FormaPagamento Forma, DateTimeOffset? RecebidoEm);
+/// <summary>FotoReciboUrl: endereço devolvido pelo POST /fotos/recibos (opcional).</summary>
+public record PedidoPagamento(Guid? Id, decimal Valor, FormaPagamento Forma, DateTimeOffset? RecebidoEm, string? FotoReciboUrl);
 public record PedidoDesconto(decimal Valor, string? Motivo);
 public record ResultadoCobranca(ParcelaDto Parcela, SituacaoVenda SituacaoVenda);
 
@@ -96,7 +98,8 @@ public static class EndpointsCobranca
         var recebidoEm = relogio.Quando(p.RecebidoEm);
         await Lancamentos.ExigirPeriodoAberto(db, eu.UsuarioId, Relogio.DataLocal(recebidoEm));
 
-        db.Novos(parcela.RegistrarPagamento(p.Id ?? Guid.CreateVersion7(), p.Valor, p.Forma, recebidoEm, eu.UsuarioId));
+        db.Novos(parcela.RegistrarPagamento(p.Id ?? Guid.CreateVersion7(), p.Valor, p.Forma, recebidoEm, eu.UsuarioId,
+            EnderecoFoto.Conferir(p.FotoReciboUrl, eu.LojaId, TipoFoto.Recibos)));
         db.TravarVersao(parcela);
         await db.SaveChangesAsync();
         return Results.Ok(await Resultado(db, eu, id, relogio));

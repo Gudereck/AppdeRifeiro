@@ -6,6 +6,7 @@ using Cobranca.Api.Autenticacao;
 using Cobranca.Api.Comum;
 using Cobranca.Api.Lojas;
 using Cobranca.Api.Seguranca;
+using Cobranca.Api.Fotos;
 using Cobranca.Infrastructure.Dados;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
@@ -50,6 +51,12 @@ builder.Services.AddSingleton(login);
 builder.Services.AddSingleton<BloqueioDeLogin>();
 builder.Services.AddScoped<ILojaAtual, LojaDoToken>();
 builder.Services.AddDbContext<CobrancaDbContext>(o => o.UseNpgsql(conexao)); // EF Core: consultas sempre parametrizadas
+
+// Fotos ficam numa pasta (FOTOS_PASTA); o banco guarda só o endereço.
+var pastaFotos = builder.Configuration["FOTOS_PASTA"] is { Length: > 0 } p
+    ? p
+    : Path.Combine(builder.Environment.ContentRootPath, "..", "..", "dados", "fotos");
+builder.Services.AddSingleton<IArmazenamentoFotos>(new FotosEmDisco(pastaFotos));
 
 // RN-06: login com token (JWT) assinado pela JWT_CHAVE
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(o =>
@@ -147,6 +154,8 @@ if (app.Configuration.GetValue<bool>("APLICAR_MIGRATIONS"))
     escopo.ServiceProvider.GetRequiredService<CobrancaDbContext>().Database.Migrate();
 }
 
+app.Logger.LogInformation("Fotos gravadas em {Pasta}", ((FotosEmDisco)app.Services.GetRequiredService<IArmazenamentoFotos>()).Raiz);
+
 app.UseForwardedHeaders();
 app.UseExceptionHandler(); // em produção: resposta genérica, sem pilha de chamadas
 app.UseStatusCodePages();
@@ -163,6 +172,7 @@ app.MapGet("/saude", () => Results.Ok(new { status = "ok" })).AllowAnonymous();
 app.MapLogin();
 app.MapAdmin();
 app.MapRotasDaLoja();
+app.MapFotos();
 
 app.Run();
 return 0;

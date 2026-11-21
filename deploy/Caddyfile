@@ -32,12 +32,14 @@
 		respond 404
 	}
 
-	# API: /api/saude -> API em /saude. A API recusa corpos acima de 1 MB; o Caddy corta antes, em 2 MB.
+	# API: /api/saude -> API em /saude. Envios: a API aceita 1 MB (5 MB só no envio de fotos);
+	# o Caddy corta antes do que passar de 6 MB.
 	handle_path /api/* {
 		request_body {
-			max_size 2MB
+			max_size 6MB
 		}
-		header Cache-Control "no-store"
+		# Sem cache, a não ser que a rota diga outra coisa (as fotos dizem).
+		header ?Cache-Control "no-store"
 		reverse_proxy api:8080
 	}
 

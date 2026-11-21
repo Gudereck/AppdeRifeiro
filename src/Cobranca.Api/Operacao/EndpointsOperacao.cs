@@ -1,5 +1,6 @@
 using Cobranca.Api.Autenticacao;
 using Cobranca.Api.Comum;
+using Cobranca.Api.Fotos;
 using Cobranca.Domain;
 using Cobranca.Domain.Entidades;
 using Cobranca.Infrastructure.Dados;
@@ -22,7 +23,8 @@ public record LembreteDto(Guid Id, Guid UsuarioId, Guid? ClienteId, Guid? Parcel
 
 public record CategoriaDespesaDto(Guid Id, string Nome);
 public record NovaCategoriaDespesa(string? Nome);
-public record PedidoDespesa(Guid CategoriaId, decimal Valor, DateOnly Data, string? Descricao);
+/// <summary>FotoComprovanteUrl: endereço devolvido pelo POST /fotos/despesas (opcional).</summary>
+public record PedidoDespesa(Guid CategoriaId, decimal Valor, DateOnly Data, string? Descricao, string? FotoComprovanteUrl);
 public record DespesaDto(Guid Id, Guid UsuarioId, Guid CategoriaId, string Categoria, decimal Valor, DateOnly Data, string? Descricao, string? FotoComprovanteUrl);
 
 public record PedidoFechamento(Guid VendedorId, DateOnly Inicio, DateOnly Fim);
@@ -231,7 +233,8 @@ public static class EndpointsOperacao
         if (categoria is null) return Erro.NaoEncontrado("Categoria");
         await Lancamentos.ExigirPeriodoAberto(db, eu.UsuarioId, p.Data);
         var usuario = await db.Usuarios.FirstAsync(u => u.Id == eu.UsuarioId);
-        var despesa = new Despesa(usuario, categoria, p.Valor, p.Data, p.Descricao);
+        var despesa = new Despesa(usuario, categoria, p.Valor, p.Data, p.Descricao,
+            EnderecoFoto.Conferir(p.FotoComprovanteUrl, eu.LojaId, TipoFoto.Despesas));
         db.Despesas.Add(despesa);
         await db.SaveChangesAsync();
         return Results.Created($"/despesas/{despesa.Id}", DespesaDto(despesa, new() { [categoria.Id] = categoria.Nome }));

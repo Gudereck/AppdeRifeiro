@@ -14,6 +14,8 @@ FROM mcr.microsoft.com/dotnet/aspnet:10.0
 # Biblioteca que o driver do PostgreSQL procura ao conectar (sem ela, aparece um erro no log).
 RUN apt-get update && apt-get install -y --no-install-recommends libgssapi-krb5-2 \
     && rm -rf /var/lib/apt/lists/*
+# Pasta das fotos (volume no docker-compose.prod.yml), com dono = usuário da API.
+RUN mkdir -p /var/rotacred/fotos && chown app:app /var/rotacred/fotos
 WORKDIR /app
 COPY --from=build /app .
 ENV ASPNETCORE_URLS=http://+:8080

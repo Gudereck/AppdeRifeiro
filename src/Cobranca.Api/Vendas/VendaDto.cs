@@ -14,19 +14,20 @@ public record ParcelaDto(Guid Id, Guid VendaId, int Numero, DateOnly Vencimento,
     List<PagamentoDto> Pagamentos, List<DescontoDto> Descontos);
 
 public record OcorrenciaDto(Guid Id, TipoOcorrencia Tipo, int Quantidade, bool ComDefeito, string Motivo, Guid? ProdutoNovoId, decimal? PrecoNovo,
-    AcertoOcorrencia Acerto, decimal Valor, DateTime RegistradaEm, Guid RegistradaPorId);
+    AcertoOcorrencia Acerto, decimal Valor, string? FotoUrl, DateTime RegistradaEm, Guid RegistradaPorId);
 
 public record ItemVendaDto(Guid Id, Guid ProdutoId, string NomeProduto, int Quantidade, decimal PrecoUnitario, decimal Subtotal,
     int QuantidadeDevolvida, List<OcorrenciaDto> Ocorrencias);
 
 public record AcertoItemDto(Guid ItemVendaId, int QuantidadeVendida, int QuantidadeBrinde, int QuantidadeDevolvida);
 public record AcertoDto(Guid Id, DateTime RealizadoEm, Guid RealizadoPorId, decimal Desconto, decimal ValorVendido, decimal ValorAPagar,
-    decimal Eficiencia, List<AcertoItemDto> Itens);
+    decimal Eficiencia, string? AssinaturaClienteUrl, List<AcertoItemDto> Itens);
 
 /// <summary>Venda completa. Total, valor parcelado, saldo e situação são calculados (RN-18, RN-19, RN-24).</summary>
 public record VendaDto(Guid Id, ModalidadeVenda Modalidade, Guid ClienteId, string ClienteNome, Guid VendedorId, string VendedorNome,
     DateTime CriadaEm, decimal Entrada, DateOnly? PrevisaoAcerto, decimal Total, decimal ValorParcelado, decimal Saldo,
-    SituacaoVenda Situacao, bool DentroDoPrazoDeArrependimento, List<ItemVendaDto> Itens, List<ParcelaDto> Parcelas, AcertoDto? Acerto);
+    SituacaoVenda Situacao, bool DentroDoPrazoDeArrependimento, string? AssinaturaClienteUrl,
+    List<ItemVendaDto> Itens, List<ParcelaDto> Parcelas, AcertoDto? Acerto);
 
 public static class Mapeamento
 {
@@ -49,14 +50,14 @@ public static class Mapeamento
         return vendas.Select(v => new VendaDto(v.Id, v.Modalidade, v.ClienteId, clientes.GetValueOrDefault(v.ClienteId, ""),
             v.VendedorId, usuarios.GetValueOrDefault(v.VendedorId, ""), v.CriadaEm, v.Entrada, v.PrevisaoAcerto, v.Total, v.ValorParcelado,
             v.Parcelas.Where(p => !p.Perdida).Sum(p => Math.Max(0, p.Saldo)), v.Situacao,
-            Ocorrencia.DentroDoPrazoDeArrependimento(v, agora),
+            Ocorrencia.DentroDoPrazoDeArrependimento(v, agora), v.AssinaturaClienteUrl,
             v.Itens.Select(i => new ItemVendaDto(i.Id, i.ProdutoId, produtos.GetValueOrDefault(i.ProdutoId, ""), i.Quantidade, i.PrecoUnitario,
                 i.Subtotal, i.QuantidadeDevolvida,
                 i.Ocorrencias.OrderBy(o => o.RegistradaEm).Select(o => new OcorrenciaDto(o.Id, o.Tipo, o.Quantidade, o.ComDefeito, o.Motivo,
-                    o.ProdutoNovoId, o.PrecoNovo, o.Acerto, o.Valor, o.RegistradaEm, o.RegistradaPorId)).ToList())).ToList(),
+                    o.ProdutoNovoId, o.PrecoNovo, o.Acerto, o.Valor, o.FotoUrl, o.RegistradaEm, o.RegistradaPorId)).ToList())).ToList(),
             v.Parcelas.OrderBy(p => p.Numero).Select(p => Dto(p, hoje)).ToList(),
             v.Acerto is { } a
-                ? new AcertoDto(a.Id, a.RealizadoEm, a.RealizadoPorId, a.Desconto, a.ValorVendido, a.ValorAPagar, a.Eficiencia,
+                ? new AcertoDto(a.Id, a.RealizadoEm, a.RealizadoPorId, a.Desconto, a.ValorVendido, a.ValorAPagar, a.Eficiencia, a.AssinaturaClienteUrl,
                     a.Itens.Select(i => new AcertoItemDto(i.ItemVendaId, i.QuantidadeVendida, i.QuantidadeBrinde, i.QuantidadeDevolvida)).ToList())
                 : null)).ToList();
     }

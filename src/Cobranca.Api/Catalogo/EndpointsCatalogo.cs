@@ -1,5 +1,6 @@
 using Cobranca.Api.Autenticacao;
 using Cobranca.Api.Comum;
+using Cobranca.Api.Fotos;
 using Cobranca.Domain;
 using Cobranca.Domain.Entidades;
 using Cobranca.Infrastructure.Dados;
@@ -17,8 +18,9 @@ public record NovaCategoria(string? Nome);
 public record ProdutoDto(Guid Id, string Nome, decimal Preco, Guid? CategoriaId, string? Categoria, string? FotoUrl, bool Ativo,
     Guid CadastradoPorId, int EstoqueDisponivel, int EstoqueAvariado, int? EstoqueComigo, bool PrecisaReposicao);
 
-public record NovoProduto(string? Nome, decimal Preco, Guid? CategoriaId);
-public record AlteracaoProduto(string? Nome, decimal Preco, Guid? CategoriaId);
+/// <summary>FotoUrl: endereço devolvido pelo POST /fotos/produtos (só o dono envia foto de produto).</summary>
+public record NovoProduto(string? Nome, decimal Preco, Guid? CategoriaId, string? FotoUrl);
+public record AlteracaoProduto(string? Nome, decimal Preco, Guid? CategoriaId, string? FotoUrl);
 
 /// <summary>Seção 3: catálogo da loja (RN-09 a RN-13).</summary>
 public static class EndpointsCatalogo
@@ -67,7 +69,8 @@ public static class EndpointsCatalogo
     private static async Task<IResult> Criar(NovoProduto n, Sessao eu, CobrancaDbContext db)
     {
         if (n.CategoriaId is { } cat && !await db.Categorias.AnyAsync(x => x.Id == cat)) return Erro.Regra("Categoria não encontrada.");
-        var produto = new Produto(eu.LojaId, n.Nome ?? "", n.Preco, eu.UsuarioId, n.CategoriaId);
+        var produto = new Produto(eu.LojaId, n.Nome ?? "", n.Preco, eu.UsuarioId, n.CategoriaId,
+            EnderecoFoto.Conferir(n.FotoUrl, eu.LojaId, TipoFoto.Produtos));
         db.Produtos.Add(produto);
         await db.SaveChangesAsync();
         return Results.Created($"/produtos/{produto.Id}", (await Montar(db, eu, [produto]))[0]);
@@ -84,6 +87,7 @@ public static class EndpointsCatalogo
         produto.AlterarNome(a.Nome ?? "");
         produto.AlterarPreco(a.Preco);
         produto.DefinirCategoria(categoria);
+        produto.AlterarFoto(EnderecoFoto.Conferir(a.FotoUrl, eu.LojaId, TipoFoto.Produtos));
         await db.SaveChangesAsync();
         return Results.Ok((await Montar(db, eu, [produto]))[0]);
     }

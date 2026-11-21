@@ -1,4 +1,5 @@
 using Cobranca.Api.Comum;
+using Cobranca.Api.Fotos;
 using Cobranca.Domain;
 using Cobranca.Domain.Entidades;
 using Cobranca.Infrastructure.Dados;
@@ -14,14 +15,14 @@ public record ItemPedido(Guid ProdutoId, int Quantidade);
 /// </summary>
 public record NovaVenda(Guid? Id, ModalidadeVenda Modalidade, Guid ClienteId, Guid? VendedorId, List<ItemPedido>? Itens,
     decimal Entrada, FrequenciaParcelas Frequencia, int QuantidadeParcelas, DateOnly? PrimeiroVencimento, DateOnly? PrevisaoAcerto,
-    List<Guid>? CreditoIds, DateTimeOffset? CriadaEm);
+    List<Guid>? CreditoIds, DateTimeOffset? CriadaEm, string? AssinaturaClienteUrl);
 
 public record ResultadoItemPedido(Guid ItemVendaId, int QuantidadeVendida, int QuantidadeBrinde);
 public record PedidoAcerto(List<ResultadoItemPedido>? Itens, decimal Desconto, int QuantidadeParcelas, FrequenciaParcelas Frequencia,
-    DateTimeOffset? RealizadoEm);
+    DateTimeOffset? RealizadoEm, string? AssinaturaClienteUrl);
 
 public record PedidoOcorrencia(Guid ItemVendaId, TipoOcorrencia Tipo, int Quantidade, bool ComDefeito, string? Motivo,
-    AcertoOcorrencia Acerto, decimal Valor, Guid? ProdutoNovoId);
+    AcertoOcorrencia Acerto, decimal Valor, Guid? ProdutoNovoId, string? FotoUrl);
 
 /// <summary>Seção 5 (vendas), consignado e seção 9 (trocas e devoluções).</summary>
 public static class EndpointsVendas
@@ -107,6 +108,7 @@ public static class EndpointsVendas
             foreach (var c in creditos) c.UsarNa(venda);
         }
 
+        if (EnderecoFoto.Conferir(p.AssinaturaClienteUrl, eu.LojaId, TipoFoto.Assinaturas) is { } assinatura) venda.RegistrarAssinatura(assinatura);
         db.Vendas.Add(venda);
         db.MovimentosEstoque.AddRange(venda.GerarSaidasDeEstoque(await Locais.DeQuemVende(db, vendedor)));
         await db.SaveChangesAsync();
@@ -131,6 +133,7 @@ public static class EndpointsVendas
             p.Itens.Select(r => new ResultadoItemAcerto(itens[r.ItemVendaId], r.QuantidadeVendida, r.QuantidadeBrinde)),
             p.Desconto, p.QuantidadeParcelas < 1 ? 1 : p.QuantidadeParcelas, p.Frequencia);
 
+        if (EnderecoFoto.Conferir(p.AssinaturaClienteUrl, eu.LojaId, TipoFoto.Assinaturas) is { } assinatura) acerto.RegistrarAssinatura(assinatura);
         db.Novos(acerto);
         db.Novos(venda.Parcelas);
         var vendedor = await db.Usuarios.FirstAsync(u => u.Id == venda.VendedorId);
@@ -163,7 +166,8 @@ public static class EndpointsVendas
             return Erro.Regra("Produto novo não encontrado ou fora do catálogo.");
 
         var agora = relogio.GetUtcNow().UtcDateTime;
-        var ocorrencia = new Ocorrencia(item, p.Tipo, p.Quantidade, p.ComDefeito, p.Motivo, agora, eu.UsuarioId, p.Acerto, p.Valor, produtoNovo);
+        var ocorrencia = new Ocorrencia(item, p.Tipo, p.Quantidade, p.ComDefeito, p.Motivo, agora, eu.UsuarioId, p.Acerto, p.Valor, produtoNovo,
+            EnderecoFoto.Conferir(p.FotoUrl, eu.LojaId, TipoFoto.Ocorrencias));
         db.Novos(ocorrencia);
 
         var vendedor = await db.Usuarios.FirstAsync(u => u.Id == venda.VendedorId);
