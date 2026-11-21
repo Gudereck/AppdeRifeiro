@@ -33,6 +33,19 @@ interface UsuarioApi {
   partidaEndereco: string | null;
 }
 
+interface VariacaoApi {
+  id: string;
+  cor: string;
+  tamanho: string;
+  voltagem: string;
+  descricao: string;
+  preco: number;
+  estoque: number;
+  quantidadeAvariada: number;
+  precisaReposicao: boolean;
+  ativo: boolean;
+}
+
 export interface ProdutoApi {
   id: string;
   nome: string;
@@ -44,6 +57,7 @@ export interface ProdutoApi {
   quantidadeAvariada: number;
   precisaReposicao: boolean;
   ativo: boolean;
+  variacoes: VariacaoApi[];
 }
 
 interface EnderecoApi {
@@ -158,6 +172,7 @@ function paraProduto(p: ProdutoApi, lojaId: string): Produto {
     quantidadeAvariada: p.quantidadeAvariada,
     cadastradoPorId: '',
     ativo: p.ativo,
+    variacoes: p.variacoes,
   };
 }
 
@@ -260,9 +275,17 @@ export async function carregar(sessao: Sessao & { loja: Loja }): Promise<Dados> 
 
 // ---------------------------------------------------------------- Ações
 
+export interface VariacaoNova {
+  cor?: string;
+  tamanho?: string;
+  voltagem?: string;
+  preco: number;
+  estoqueInicial?: number;
+}
+
 export interface NovaVenda {
   clienteId: string;
-  itens: { produtoId: string; quantidade: number }[];
+  itens: { produtoId: string; variacaoId: string; quantidade: number }[];
   entrada: number;
   frequencia: FrequenciaParcelas;
   quantidadeParcelas: number;
@@ -292,9 +315,11 @@ export const acoes = {
 
   alternarUsuario: (u: Usuario) => api.post(`/usuarios/${u.id}/${u.ativo ? 'desativar' : 'reativar'}`),
 
-  async criarProduto(dados: Dados, nome: string, categoria: string, preco: number, estoque: number, foto?: string) {
+  async criarProduto(dados: Dados, nome: string, categoria: string, preco: number, estoque: number, foto?: string, variacoes?: VariacaoNova[]) {
     const categoriaId = await idDaCategoria(dados, categoria);
-    const p = await api.post<ProdutoApi>('/produtos', { nome, preco, categoriaId, estoqueInicial: estoque });
+    const p = await api.post<ProdutoApi>('/produtos', {
+      nome, preco: variacoes?.length ? variacoes[0].preco : preco, categoriaId, estoqueInicial: estoque, variacoes,
+    });
     if (foto) await api.post(`/produtos/${p.id}/foto`, { dataUrl: foto });
   },
 
@@ -303,6 +328,14 @@ export const acoes = {
     delta > 0
       ? api.post(`/produtos/${p.id}/entradas`, { quantidade: delta })
       : api.post(`/produtos/${p.id}/contagem`, { contagem: Math.max(0, p.estoque + delta) }),
+
+  // ---- Variações (cor, tamanho, voltagem): preço e estoque de cada uma
+  adicionarVariacao: (produtoId: string, v: VariacaoNova) => api.post(`/produtos/${produtoId}/variacoes`, v),
+  editarVariacao: (id: string, v: Omit<VariacaoNova, 'estoqueInicial'>) => api.put(`/variacoes/${id}`, v),
+  alternarVariacao: (v: { id: string; ativo: boolean }) => api.post(`/variacoes/${v.id}/${v.ativo ? 'desativar' : 'reativar'}`),
+  entradaVariacao: (id: string, quantidade: number) => api.post(`/variacoes/${id}/entradas`, { quantidade }),
+  contagemVariacao: (id: string, contagem: number) => api.post(`/variacoes/${id}/contagem`, { contagem }),
+  avariaVariacao: (id: string, quantidade = 1) => api.post(`/variacoes/${id}/avarias`, { quantidade }),
 
   registrarAvaria: (id: string) => api.post(`/produtos/${id}/avarias`, { quantidade: 1 }),
 

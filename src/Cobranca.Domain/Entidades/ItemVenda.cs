@@ -5,7 +5,9 @@ namespace Cobranca.Domain.Entidades;
 public class ItemVenda : EntidadeDaLoja
 {
     public Guid VendaId { get; private set; }
+    /// <summary>Gravado junto da variação (o banco garante que combinam) para relatórios por produto.</summary>
     public Guid ProdutoId { get; private set; }
+    public Guid VariacaoId { get; private set; }
     public int Quantidade { get; private set; }
 
     /// <summary>RN-17: preço congelado no momento da venda (fato da venda, não cópia do produto).</summary>
@@ -22,13 +24,14 @@ public class ItemVenda : EntidadeDaLoja
 
     private ItemVenda() { }
 
-    internal ItemVenda(Venda venda, Produto produto, int quantidade)
+    internal ItemVenda(Venda venda, Variacao variacao, int quantidade)
     {
         LojaId = venda.LojaId;
         VendaId = venda.Id;
-        ProdutoId = produto.Id;
+        ProdutoId = variacao.ProdutoId;
+        VariacaoId = variacao.Id;
         Quantidade = quantidade;
-        PrecoUnitario = produto.Preco;
+        PrecoUnitario = variacao.Preco;
     }
 
     internal void Registrar(Ocorrencia o)

@@ -204,9 +204,10 @@ function App() {
         onSair={sair}
         onAbrirPagamento={abrirPagamento}
         onCriarVenda={criarVenda}
-        onAdicionarProduto={(nome, categoria, preco, estoque, fotoUrl) =>
-          executar(() => acoes.criarProduto(dados, nome, categoria, preco, estoque, fotoUrl), 'Produto cadastrado.')
+        onAdicionarProduto={(nome, categoria, preco, estoque, fotoUrl, variacoes) =>
+          executar(() => acoes.criarProduto(dados, nome, categoria, preco, estoque, fotoUrl, variacoes), 'Produto cadastrado.')
         }
+        onVariacao={executar}
         onAjustarEstoque={(id, delta) => executar(() => acoes.ajustarEstoque(produto(id), delta))}
         onRegistrarAvaria={(id) => executar(() => acoes.registrarAvaria(id))}
         onAlternarAtivoProduto={(id) => executar(() => acoes.alternarProduto(produto(id)))}

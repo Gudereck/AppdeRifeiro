@@ -10,6 +10,7 @@ import {
   ChevronRight,
   Clock,
   ImageOff,
+  Layers,
   LayoutGrid,
   LogOut,
   MapPin,
@@ -38,8 +39,9 @@ import {
 } from '../services/calculadoraParcelas';
 import { dataEmBrasilia, dataPorExtenso, diasEntre, plural, quandoRelativo, saudacao } from '../services/datas';
 import { reduzirFoto } from '../services/imagem';
-import type { AvisoEstoque, NovaVenda as PedidoVenda } from '../services/dados';
+import type { AvisoEstoque, NovaVenda as PedidoVenda, VariacaoNova } from '../services/dados';
 import { NovaVenda } from './NovaVenda';
+import { EditorVariacoes } from './EditorVariacoes';
 import { Campo, classeCampo, Folha } from './Folha';
 import { acoes } from '../services/dados';
 import { ErroApi } from '../services/api';
@@ -56,7 +58,9 @@ interface OwnerDashboardProps {
   onAbrirPagamento: (parcela: Parcela, venda: Venda, cliente: Cliente) => void;
   /** Lança erro se a API recusar; devolve os avisos de estoque. */
   onCriarVenda: (venda: PedidoVenda & { id: string }) => Promise<AvisoEstoque[]>;
-  onAdicionarProduto: (nome: string, categoria: string, preco: number, estoque: number, fotoUrl?: string) => void;
+  onAdicionarProduto: (nome: string, categoria: string, preco: number, estoque: number, fotoUrl?: string, variacoes?: VariacaoNova[]) => void;
+  /** Ações nas variações (cor, tamanho, voltagem): faz na API, recarrega e devolve o erro, ou null. */
+  onVariacao: (acao: () => Promise<unknown>, sucesso?: string) => Promise<string | null>;
   onAjustarEstoque: (produtoId: string, delta: number) => void;
   onRegistrarAvaria: (produtoId: string) => void;
   onAlternarAtivoProduto: (produtoId: string) => void;
@@ -150,6 +154,7 @@ export const OwnerDashboard: React.FC<OwnerDashboardProps> = ({
   onAbrirPagamento,
   onCriarVenda,
   onAdicionarProduto,
+  onVariacao,
   onAjustarEstoque,
   onRegistrarAvaria,
   onAlternarAtivoProduto,
@@ -196,7 +201,15 @@ export const OwnerDashboard: React.FC<OwnerDashboardProps> = ({
   const totalAReceber = aReceber.reduce((s, l) => s + l.saldo, 0);
   const totalAtrasado = atrasadas.reduce((s, l) => s + l.saldo, 0);
   const totalHoje = vencemHoje.reduce((s, l) => s + l.saldo, 0);
-  const produtosParaRepor = produtos.filter((p) => p.ativo && p.estoque <= 0); // RN-12
+  // RN-12: cada variação ativa (cor, tamanho, voltagem) que acabou, com o nome completo.
+  const variacoesParaRepor = produtos
+    .filter((p) => p.ativo)
+    .flatMap((p) =>
+      p.variacoes
+        .filter((v) => v.ativo && v.estoque <= 0)
+        .map((v) => ({ id: v.id, nome: v.descricao ? `${p.nome} (${v.descricao})` : p.nome, estoque: v.estoque })),
+    );
+  const produtosParaRepor = produtos.filter((p) => p.ativo && p.variacoes.some((v) => v.ativo && v.estoque <= 0));
 
   // ---- Números do mês (no fuso de Brasília) ----
   const mes = hoje.slice(0, 7);
@@ -240,7 +253,7 @@ export const OwnerDashboard: React.FC<OwnerDashboardProps> = ({
   const abas: { id: Aba; label: string; icon: typeof Receipt; alerta?: number }[] = [
     { id: 'inicio', label: 'Visão geral', icon: LayoutGrid },
     { id: 'cobrancas', label: 'Cobranças', icon: Receipt, alerta: atrasadas.length },
-    { id: 'produtos', label: 'Produtos', icon: Package, alerta: produtosParaRepor.length },
+    { id: 'produtos', label: 'Produtos', icon: Package, alerta: variacoesParaRepor.length },
     { id: 'vendedores', label: 'Vendedores', icon: Users },
     { id: 'configuracoes', label: 'Configurações', icon: Settings },
   ];
@@ -506,7 +519,7 @@ export const OwnerDashboard: React.FC<OwnerDashboardProps> = ({
 
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
               {/* Estoque baixo (RN-12) */}
-              {produtosParaRepor.length > 0 ? (
+              {variacoesParaRepor.length > 0 ? (
                 <div className="rounded-2xl border border-red-200 bg-red-50/60 p-5">
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex items-center gap-2">
@@ -518,7 +531,7 @@ export const OwnerDashboard: React.FC<OwnerDashboardProps> = ({
                     </button>
                   </div>
                   <ul className="mt-3 divide-y divide-red-100">
-                    {produtosParaRepor.slice(0, 5).map((p) => (
+                    {variacoesParaRepor.slice(0, 5).map((p) => (
                       <li key={p.id} className="flex items-center justify-between gap-3 py-2 text-sm">
                         <span className="truncate text-slate-800">{p.nome}</span>
                         <span className="shrink-0 font-semibold text-red-700 tabular-nums">
@@ -664,8 +677,9 @@ export const OwnerDashboard: React.FC<OwnerDashboardProps> = ({
         {aba === 'produtos' && (
           <AbaProdutos
             produtos={produtos}
-            paraRepor={produtosParaRepor}
+            paraRepor={variacoesParaRepor}
             onAdicionarProduto={onAdicionarProduto}
+            onVariacao={onVariacao}
             onAjustarEstoque={onAjustarEstoque}
             onRegistrarAvaria={onRegistrarAvaria}
             onAlternarAtivoProduto={onAlternarAtivoProduto}
@@ -1306,10 +1320,14 @@ function SeletorFoto(props: { foto?: string; rotulo: string; onFoto: (url: strin
 // ------------------------------------------------------------------
 // Aba de produtos
 
+/** Tem cor, tamanho ou voltagem (mais de uma variação, ou a única já descrita). */
+const variado = (p: Produto) => p.variacoes.length > 1 || !!p.variacoes[0]?.descricao;
+
 function AbaProdutos(props: {
   produtos: Produto[];
-  paraRepor: Produto[];
+  paraRepor: { id: string; nome: string; estoque: number }[];
   onAdicionarProduto: OwnerDashboardProps['onAdicionarProduto'];
+  onVariacao: OwnerDashboardProps['onVariacao'];
   onAjustarEstoque: OwnerDashboardProps['onAjustarEstoque'];
   onRegistrarAvaria: OwnerDashboardProps['onRegistrarAvaria'];
   onAlternarAtivoProduto: OwnerDashboardProps['onAlternarAtivoProduto'];
@@ -1324,11 +1342,35 @@ function AbaProdutos(props: {
   const [erro, setErro] = useState<string | null>(null);
   const [editandoId, setEditandoId] = useState<string | null>(null);
   const [precoTemp, setPrecoTemp] = useState('');
+  const [editorId, setEditorId] = useState<string | null>(null);
+  const noEditor = props.produtos.find((p) => p.id === editorId);
+  // Produto novo com variações (cor, tamanho, voltagem): uma linha por combinação.
+  const [comVariacoes, setComVariacoes] = useState(false);
+  const linhaVazia = { cor: '', tamanho: '', voltagem: '', preco: '', estoque: '' };
+  const [linhas, setLinhas] = useState([linhaVazia]);
 
   const salvar = (e: React.FormEvent) => {
     e.preventDefault();
     const p = Number(preco.replace(',', '.'));
     if (!nome.trim()) return setErro('Escreva o nome do produto.'); // RN-09
+    if (comVariacoes) {
+      const usadas = linhas.filter((l) => l.cor.trim() || l.tamanho.trim() || l.voltagem.trim() || l.preco.trim());
+      if (usadas.length === 0) return setErro('Preencha ao menos uma variação.');
+      const variacoes: VariacaoNova[] = [];
+      for (const l of usadas) {
+        const pv = Number(l.preco.replace(/\./g, '').replace(',', '.'));
+        if (!l.cor.trim() && !l.tamanho.trim() && !l.voltagem.trim()) return setErro('Cada variação precisa de cor, tamanho ou voltagem.');
+        if (isNaN(pv) || pv <= 0 || Math.round(pv * 100) / 100 !== pv) return setErro('Confira o preço de cada variação (ex.: 189,90).');
+        variacoes.push({ cor: l.cor, tamanho: l.tamanho, voltagem: l.voltagem, preco: pv, estoqueInicial: parseInt(l.estoque, 10) || 0 });
+      }
+      props.onAdicionarProduto(nome.trim(), categoria, variacoes[0].preco, 0, foto, variacoes);
+      setLinhas([linhaVazia]);
+      setComVariacoes(false);
+      setFoto(undefined);
+      setNome('');
+      setErro(null);
+      return;
+    }
     if (isNaN(p) || p <= 0) return setErro('O preço precisa ser maior que zero.'); // RN-09
     if (Math.round(p * 100) / 100 !== p) return setErro('Use no máximo 2 casas depois da vírgula.'); // RN-21
     props.onAdicionarProduto(nome.trim(), categoria, p, parseInt(estoque, 10) || 0, foto);
@@ -1357,7 +1399,7 @@ function AbaProdutos(props: {
             <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
             <div className="text-sm">
               <p className="font-semibold text-amber-900">
-                {plural(props.paraRepor.length, 'produto acabou', 'produtos acabaram')}:{' '}
+                {plural(props.paraRepor.length, 'item acabou', 'itens acabaram')}:{' '}
                 {props.paraRepor.map((p) => p.nome).join(', ')}
               </p>
               <p className="text-amber-800">
@@ -1386,7 +1428,13 @@ function AbaProdutos(props: {
                       {prod.nome}
                     </p>
                     <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-                      {editandoId === prod.id ? (
+                      {variado(prod) ? (
+                        <span className="text-slate-600">
+                          a partir de <span className="font-bold text-slate-900 tabular-nums">{formatarMoeda(prod.preco)}</span>
+                          {' · '}
+                          {plural(prod.variacoes.filter((v) => v.ativo).length, 'variação', 'variações')}
+                        </span>
+                      ) : editandoId === prod.id ? (
                         <form
                           className="flex items-center gap-2"
                           onSubmit={(e) => {
@@ -1449,8 +1497,34 @@ function AbaProdutos(props: {
                   </div>
                 </div>
 
+                {variado(prod) && (
+                  <ul className="mt-3 flex flex-wrap gap-1.5">
+                    {prod.variacoes
+                      .filter((v) => v.ativo)
+                      .map((v) => (
+                        <li
+                          key={v.id}
+                          className={`rounded-full px-2.5 py-1 text-xs font-medium tabular-nums ${
+                            v.estoque > 0 ? 'bg-slate-100 text-slate-700' : 'bg-red-50 text-red-700'
+                          }`}
+                        >
+                          {v.descricao}: {v.estoque > 0 ? v.estoque : v.estoque < 0 ? `faltam ${-v.estoque}` : 'acabou'}
+                        </li>
+                      ))}
+                  </ul>
+                )}
+
                 <div className="mt-3 flex flex-wrap gap-2">
                   {prod.ativo && (
+                    <button
+                      type="button"
+                      onClick={() => setEditorId(prod.id)}
+                      className="btn-tactile inline-flex items-center gap-1 rounded-lg border border-emerald-600 px-3 py-1.5 text-sm font-semibold text-emerald-700 hover:bg-emerald-50"
+                    >
+                      <Layers className="h-4 w-4" /> {variado(prod) ? 'Variações e estoque' : 'Cor, tamanho, voltagem'}
+                    </button>
+                  )}
+                  {prod.ativo && !variado(prod) && (
                     <>
                       <button
                         type="button"
@@ -1517,6 +1591,48 @@ function AbaProdutos(props: {
           </select>
         </label>
 
+        <label className="flex items-center gap-2 text-sm font-medium text-slate-700">
+          <input type="checkbox" checked={comVariacoes} onChange={(e) => { setComVariacoes(e.target.checked); setErro(null); }} className="h-4 w-4 accent-emerald-600" />
+          Tem cor, tamanho ou voltagem
+        </label>
+
+        {comVariacoes ? (
+          <div className="space-y-2">
+            <p className="text-xs text-slate-500">Uma linha por combinação, com o preço e a quantidade dela. Deixe em branco o que não se aplica.</p>
+            {linhas.map((l, i) => {
+              const muda = (k: keyof typeof l) => (e: React.ChangeEvent<HTMLInputElement>) => {
+                setLinhas(linhas.map((x, j) => (j === i ? { ...x, [k]: e.target.value } : x)));
+                setErro(null);
+              };
+              const c = 'w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm focus:border-emerald-600 focus:outline-none';
+              return (
+                <div key={i} className="grid grid-cols-6 gap-1.5 rounded-lg bg-slate-50 p-2">
+                  <input aria-label={`Cor da variação ${i + 1}`} placeholder="Cor" value={l.cor} onChange={muda('cor')} className={`${c} col-span-2`} />
+                  <input aria-label={`Tamanho da variação ${i + 1}`} placeholder="Tamanho" value={l.tamanho} onChange={muda('tamanho')} className={`${c} col-span-2`} />
+                  <input aria-label={`Voltagem da variação ${i + 1}`} placeholder="Volt." value={l.voltagem} onChange={muda('voltagem')} className={`${c} col-span-2`} />
+                  <input aria-label={`Preço da variação ${i + 1}`} placeholder="Preço" inputMode="decimal" value={l.preco} onChange={muda('preco')} className={`${c} col-span-3 tabular-nums`} />
+                  <input aria-label={`Quantidade da variação ${i + 1}`} placeholder="Qtd." inputMode="numeric" value={l.estoque} onChange={muda('estoque')} className={`${c} col-span-2 tabular-nums`} />
+                  <button
+                    type="button"
+                    aria-label={`Remover variação ${i + 1}`}
+                    disabled={linhas.length === 1}
+                    onClick={() => setLinhas(linhas.filter((_, j) => j !== i))}
+                    className="rounded-lg text-slate-500 hover:bg-slate-200 disabled:opacity-30"
+                  >
+                    ×
+                  </button>
+                </div>
+              );
+            })}
+            <button
+              type="button"
+              onClick={() => setLinhas([...linhas, { ...linhaVazia, cor: linhas[linhas.length - 1].cor, preco: linhas[linhas.length - 1].preco }])}
+              className="inline-flex items-center gap-1 text-sm font-semibold text-emerald-700 hover:underline"
+            >
+              <Plus className="h-4 w-4" /> Outra variação
+            </button>
+          </div>
+        ) : (
         <div className="grid grid-cols-2 gap-3">
           <label className="block">
             <span className="mb-1 block text-sm font-medium text-slate-700">Preço (R$)</span>
@@ -1538,6 +1654,7 @@ function AbaProdutos(props: {
             />
           </label>
         </div>
+        )}
 
         {erro && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm font-medium text-red-700">{erro}</p>}
 
@@ -1548,6 +1665,7 @@ function AbaProdutos(props: {
           <Plus className="h-4 w-4" /> Adicionar produto
         </button>
       </form>
+      {noEditor && <EditorVariacoes produto={noEditor} executar={props.onVariacao} onFechar={() => setEditorId(null)} />}
     </section>
   );
 }

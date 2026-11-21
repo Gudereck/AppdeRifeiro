@@ -26,6 +26,7 @@ Cada uma tem motivo e uma trava no banco que impede que fique inconsistente.
 3. **`Mensalidade.Valor`**. É o valor cobrado naquele mês. Se o preço do plano mudar, as mensalidades antigas não mudam.
 4. **`Cidade` e `UF` junto do `Cep`**. Em teoria o CEP determina a cidade, mas o CEP é opcional e não temos uma tabela de CEPs. Quando tiver, isso pode ser revisto.
 5. **`ParadaRota.ChegadaPrevista` e `Rota.DistanciaKm`**. São o resultado do cálculo da rota naquele dia (RN-39), guardados como foram gerados.
+6. **`ProdutoId` junto de `VariacaoId`** (estoque, itens, trocas). Daria para descobrir pela variação, mas o estoque e os relatórios por produto somam por ele. A trava: a chave estrangeira é `(LojaId, ProdutoId, VariacaoId) → Variacoes(LojaId, ProdutoId, Id)`, então o banco recusa uma variação de outro produto.
 
 ## Migração dos dados do modelo anterior
 
@@ -78,11 +79,18 @@ Situação da loja (calculada, RN-03): **Cancelada** se a assinatura tem `Cancel
 | Tabela | Colunas principais | Restrições |
 |---|---|---|
 | `Categorias` | LojaId, Nome | Única por (LojaId, Nome) |
-| `Produtos` | LojaId, CategoriaId, Nome, Preco, FotoUrl, CadastradoPorId, Ativo | Preco > 0 (RN-09) |
-| `MovimentosEstoque` | LojaId, ProdutoId, Tipo, Local, Quantidade, ItemVendaId, OcorrenciaId, UsuarioId, CriadoEm | Quantidade ≠ 0; um movimento de venda por item |
+| `Produtos` | LojaId, CategoriaId, Nome, FotoUrl, CadastradoPorId, Ativo | O preço fica nas variações |
+| `Variacoes` | LojaId, ProdutoId, Cor, Tamanho, Voltagem, Preco, Ativo | Única por (ProdutoId, Cor, Tamanho, Voltagem); Preco > 0 (RN-09); vazio = não se aplica |
+| `MovimentosEstoque` | LojaId, ProdutoId, VariacaoId, Tipo, Local, Quantidade, ItemVendaId, OcorrenciaId, UsuarioId, CriadoEm | Quantidade ≠ 0; um movimento de venda por item; (LojaId, ProdutoId, VariacaoId) → Variacoes |
 
 `Tipo`: Entrada, Venda, Devolucao, Troca, Avaria, Ajuste. `Local`: Disponivel ou Avariado (RN-48).
-Estoque disponível = soma de `Quantidade` com Local = Disponivel (pode ficar negativo, RN-12).
+Estoque disponível = soma de `Quantidade` com Local = Disponivel (pode ficar negativo, RN-12), por variação.
+O estoque do produto é a soma das variações.
+
+**Variações.** O produto é o modelo (nome, categoria, foto); o que se vende e se conta no estoque é a variação:
+uma combinação de cor, tamanho e voltagem, com o preço dela (ex.: "Jogo de cama · Azul · Queen" a R$ 189,90).
+Todo produto tem ao menos uma; o que não varia tem uma só, a "padrão", com os três campos vazios.
+Vazio (e não nulo) quer dizer "não se aplica", para o índice único comparar direito.
 
 Quem acessa: o dono lê e altera; o **vendedor lê** o catálogo e o estoque da loja inteira (para saber o que oferecer), mas não altera preço nem estoque. As saídas por venda e as trocas que ele registra geram movimentos automaticamente.
 
@@ -91,7 +99,7 @@ Quem acessa: o dono lê e altera; o **vendedor lê** o catálogo e o estoque da 
 | Tabela | Colunas principais | Restrições |
 |---|---|---|
 | `Vendas` | LojaId, ClienteId, VendedorId, CriadaEm, Entrada, Frequencia | Entrada ≥ 0 |
-| `ItensVenda` | LojaId, VendaId, ProdutoId, Quantidade, PrecoUnitario | Única por (VendaId, ProdutoId); Quantidade > 0 |
+| `ItensVenda` | LojaId, VendaId, ProdutoId, VariacaoId, Quantidade, PrecoUnitario | Única por (VendaId, VariacaoId); Quantidade > 0; (LojaId, ProdutoId, VariacaoId) → Variacoes |
 | `Parcelas` | LojaId, VendaId, Numero, Vencimento, Valor | Única por (VendaId, Numero); Valor > 0; Numero 1–12 |
 | `Pagamentos` | LojaId, ParcelaId, Valor, RecebidoEm, RecebidoPorId, FotoReciboUrl | Valor > 0 (RN-25) |
 
@@ -101,7 +109,7 @@ Calculados: total da venda (RN-18), valor pago e situação da parcela (RN-26/27
 
 | Tabela | Colunas principais | Restrições |
 |---|---|---|
-| `Ocorrencias` | LojaId, ItemVendaId, Tipo, Quantidade, ComDefeito, Motivo, ProdutoNovoId, PrecoNovo, Acerto, Valor, FotoUrl, RegistradaEm, RegistradaPorId | Quantidade > 0 |
+| `Ocorrencias` | LojaId, ItemVendaId, Tipo, Quantidade, ComDefeito, Motivo, ProdutoNovoId, VariacaoNovaId, PrecoNovo, Acerto, Valor, FotoUrl, RegistradaEm, RegistradaPorId | Quantidade > 0 |
 | `Creditos` | LojaId, ClienteId, OcorrenciaId, Valor, UsadoNaVendaId, CriadoEm | Valor > 0 (RN-52) |
 
 ### Rota (seção 7)
@@ -122,11 +130,12 @@ erDiagram
     Lojas ||--o{ Categorias : ""
     Usuarios ||--o{ Clientes : "vendedor"
     Categorias ||--o{ Produtos : ""
-    Produtos ||--o{ MovimentosEstoque : ""
+    Produtos ||--|{ Variacoes : ""
+    Variacoes ||--o{ MovimentosEstoque : ""
     Clientes ||--o{ Vendas : ""
     Usuarios ||--o{ Vendas : "vendedor"
     Vendas ||--|{ ItensVenda : ""
-    Produtos ||--o{ ItensVenda : ""
+    Variacoes ||--o{ ItensVenda : ""
     Vendas ||--|{ Parcelas : ""
     Parcelas ||--o{ Pagamentos : ""
     ItensVenda ||--o{ Ocorrencias : ""
@@ -138,3 +147,9 @@ erDiagram
     Rotas ||--|{ ParadasRota : ""
     Clientes ||--o{ ParadasRota : ""
 ```
+
+## Migration das variações (`VariacoesDeProduto`)
+
+Cada produto que já existia vira uma variação padrão com o preço dele, e o estoque, os itens de venda e as trocas passam a apontar para ela.
+Só depois a coluna de preço sai de `Produtos`. Testado num banco com vendas: total vendido, estoque e itens continuam iguais.
+O `Down` devolve o preço ao produto (o menor entre as variações); ele falha de propósito se uma venda tiver duas variações do mesmo produto, que o modelo antigo não tem como guardar.

@@ -61,12 +61,14 @@ A loja vem do token (RN-02). Erros de regra voltam como 422 com o código no cam
 | `GET /produtos/{id}`, `GET /categorias` | dono e vendedor | Consulta |
 | `POST /produtos`, `PUT /produtos/{id}`, `POST /categorias` | dono | Cadastro e preço |
 | `POST /produtos/{id}/desativar` e `/reativar` | dono | RN-13 |
-| `POST /produtos/{id}/entradas`, `/contagem`, `/avarias` | dono | Entrada de mercadoria, contagem física (lança a diferença) e avaria (RN-48) |
+| `POST /produtos/{id}/variacoes`, `PUT /variacoes/{id}`, `POST /variacoes/{id}/desativar` e `/reativar` | dono | Variações (cor, tamanho, voltagem), cada uma com o próprio preço |
+| `POST /variacoes/{id}/entradas`, `/contagem`, `/avarias` | dono | Estoque de cada variação: entrada, contagem física (lança a diferença) e avaria (RN-48) |
+| `POST /produtos/{id}/entradas`, `/contagem`, `/avarias` | dono | O mesmo, para produto que não varia |
 | `GET /produtos/{id}/movimentos` | dono | Histórico do estoque |
 | `GET /clientes`, `GET /clientes/{id}`, `POST /clientes`, `PUT /clientes/{id}` | dono e vendedor | O vendedor só vê e cadastra os dele (RN-16) |
 | `POST /clientes/{id}/transferir` | dono | Troca o vendedor do cliente |
 | `POST /vendas/simulacao` | dono e vendedor | Total, parcelas e avisos de estoque, sem gravar |
-| `POST /vendas` | dono e vendedor | Abre a venda: grava itens, parcelas e a saída do estoque juntos (RN-11). Sem estoque, passa com aviso (RN-12) |
+| `POST /vendas` | dono e vendedor | Cada item leva a `variacaoId` (só pode faltar em produto que não varia). Abre a venda: grava itens, parcelas e a saída do estoque juntos (RN-11). Sem estoque, passa com aviso (RN-12) |
 | `GET /vendas`, `GET /vendas/{id}` | dono e vendedor | Com parcelas, pagamentos e situação calculada |
 | `GET /cobrancas?ate=AAAA-MM-DD` | dono e vendedor | Parcelas em aberto até a data (padrão: hoje), das mais atrasadas primeiro |
 | `POST /parcelas/{id}/pagamentos` | dono e vendedor | Pagamento total ou parcial (RN-25, RN-26) |

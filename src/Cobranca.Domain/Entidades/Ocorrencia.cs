@@ -15,6 +15,8 @@ public class Ocorrencia : EntidadeDaLoja
     public string Motivo { get; private set; } = "";
     /// <summary>Só na troca por outro produto.</summary>
     public Guid? ProdutoNovoId { get; private set; }
+    /// <summary>A variação (cor, tamanho, voltagem) do produto novo.</summary>
+    public Guid? VariacaoNovaId { get; private set; }
     /// <summary>Preço do produto novo no momento da troca (fato da troca, como o PrecoUnitario do item).</summary>
     public decimal? PrecoNovo { get; private set; }
     public AcertoOcorrencia Acerto { get; private set; }
@@ -28,13 +30,13 @@ public class Ocorrencia : EntidadeDaLoja
 
     public Ocorrencia(ItemVenda item, TipoOcorrencia tipo, int quantidade, bool comDefeito, string motivo,
         DateTime registradaEm, Guid registradaPorId, AcertoOcorrencia acerto = AcertoOcorrencia.Nenhum, decimal valor = 0,
-        Produto? produtoNovo = null, string? fotoUrl = null)
+        Variacao? variacaoNova = null, string? fotoUrl = null)
     {
         Exigir(quantidade > 0, "RN-46", "Informe a quantidade.");
         Exigir(valor >= 0, "RN-51", "O valor do acerto não pode ser negativo.");
-        Exigir((tipo == TipoOcorrencia.TrocaOutroProduto) == (produtoNovo is not null), "RN-50",
+        Exigir((tipo == TipoOcorrencia.TrocaOutroProduto) == (variacaoNova is not null), "RN-50",
             "Informe o produto novo só na troca por outro produto.");
-        if (produtoNovo is not null) ExigirMesmaLoja(item.LojaId, produtoNovo, "RN-02");
+        if (variacaoNova is not null) ExigirMesmaLoja(item.LojaId, variacaoNova, "RN-02");
 
         LojaId = item.LojaId;
         ItemVendaId = item.Id;
@@ -42,8 +44,9 @@ public class Ocorrencia : EntidadeDaLoja
         Quantidade = quantidade;
         ComDefeito = comDefeito;
         Motivo = motivo.Trim();
-        ProdutoNovoId = produtoNovo?.Id;
-        PrecoNovo = produtoNovo?.Preco;
+        ProdutoNovoId = variacaoNova?.ProdutoId;
+        VariacaoNovaId = variacaoNova?.Id;
+        PrecoNovo = variacaoNova?.Preco;
         Acerto = acerto;
         Valor = valor;
         FotoUrl = fotoUrl;

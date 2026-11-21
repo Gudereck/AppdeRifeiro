@@ -354,7 +354,13 @@ function AbaEstoque({ produtos }: { produtos: Produto[] }) {
   const termo = busca.trim().toLowerCase();
   const lista = produtos
     .filter((p) => p.ativo)
-    .filter((p) => !termo || p.nome.toLowerCase().includes(termo) || p.categoria.toLowerCase().includes(termo))
+    .filter(
+      (p) =>
+        !termo ||
+        p.nome.toLowerCase().includes(termo) ||
+        p.categoria.toLowerCase().includes(termo) ||
+        p.variacoes.some((v) => v.descricao.toLowerCase().includes(termo)),
+    )
     .sort((a, b) => Number(b.estoque > 0) - Number(a.estoque > 0) || a.nome.localeCompare(b.nome));
   const disponiveis = lista.filter((p) => p.estoque > 0).length;
 
@@ -388,14 +394,36 @@ function AbaEstoque({ produtos }: { produtos: Produto[] }) {
             <div className="min-w-0 flex-1">
               <p className="text-xs font-medium text-slate-500">{p.categoria}</p>
               <p className="line-clamp-2 text-sm font-semibold text-slate-900">{p.nome}</p>
-              <div className="mt-1 flex items-center justify-between gap-2">
-                <span className="font-bold text-slate-900 tabular-nums">{formatarMoeda(p.preco)}</span>
-                {p.estoque > 0 ? (
-                  <span className="text-sm font-medium text-emerald-700 tabular-nums">{plural(p.estoque, 'disponível', 'disponíveis')}</span>
-                ) : (
-                  <span className="rounded-full bg-red-50 px-2 py-0.5 text-xs font-semibold text-red-700">Sem estoque</span>
-                )}
-              </div>
+              {p.variacoes.filter((v) => v.ativo).length > 1 ? (
+                <>
+                  <p className="mt-1 text-sm text-slate-600 tabular-nums">a partir de <span className="font-bold text-slate-900">{formatarMoeda(p.preco)}</span></p>
+                  <ul className="mt-2 space-y-1 border-t border-slate-100 pt-2 text-sm">
+                    {p.variacoes
+                      .filter((v) => v.ativo)
+                      .map((v) => (
+                        <li key={v.id} className="flex items-baseline justify-between gap-2">
+                          <span className="min-w-0 truncate text-slate-700">{v.descricao}</span>
+                          <span className="shrink-0 tabular-nums">
+                            <span className="text-slate-600">{formatarMoeda(v.preco)}</span>
+                            {' · '}
+                            <span className={v.estoque > 0 ? 'font-medium text-emerald-700' : 'font-semibold text-red-700'}>
+                              {v.estoque > 0 ? v.estoque : 'sem'}
+                            </span>
+                          </span>
+                        </li>
+                      ))}
+                  </ul>
+                </>
+              ) : (
+                <div className="mt-1 flex items-center justify-between gap-2">
+                  <span className="font-bold text-slate-900 tabular-nums">{formatarMoeda(p.preco)}</span>
+                  {p.estoque > 0 ? (
+                    <span className="text-sm font-medium text-emerald-700 tabular-nums">{plural(p.estoque, 'disponível', 'disponíveis')}</span>
+                  ) : (
+                    <span className="rounded-full bg-red-50 px-2 py-0.5 text-xs font-semibold text-red-700">Sem estoque</span>
+                  )}
+                </div>
+              )}
             </div>
           </li>
         ))}

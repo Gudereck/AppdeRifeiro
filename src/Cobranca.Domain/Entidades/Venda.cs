@@ -3,7 +3,12 @@ using Cobranca.Domain.Servicos;
 
 namespace Cobranca.Domain.Entidades;
 
-public record ItemNovo(Produto Produto, int Quantidade);
+/// <summary>Um item da venda: a variação escolhida (cor, tamanho, voltagem) do produto.</summary>
+public record ItemNovo(Produto Produto, Variacao Variacao, int Quantidade)
+{
+    /// <summary>Produto de variação única.</summary>
+    public ItemNovo(Produto produto, int quantidade) : this(produto, produto.VariacaoUnica, quantidade) { }
+}
 
 /// <summary>
 /// Seção 5: vendas e parcelas.
@@ -55,14 +60,16 @@ public class Venda : EntidadeDaLoja
             Frequencia = frequencia,
         };
 
-        foreach (var grupo in itens.GroupBy(i => i.Produto))
+        foreach (var grupo in itens.GroupBy(i => i.Variacao))
         {
-            var produto = grupo.Key;
+            var variacao = grupo.Key;
+            var produto = grupo.First().Produto;
             var quantidade = grupo.Sum(i => i.Quantidade);
             ExigirMesmaLoja(venda.LojaId, produto, "RN-02");
-            Exigir(produto.Ativo, "RN-13", $"O produto {produto.Nome} está fora do catálogo.");
+            Exigir(variacao.ProdutoId == produto.Id, "RN-02", "A variação é de outro produto.");
+            Exigir(produto.Ativo && variacao.Ativo, "RN-13", $"O produto {produto.Nome} {variacao.Descricao} está fora do catálogo.".Replace("  ", " "));
             Exigir(grupo.All(i => i.Quantidade >= 1), "RN-17", "A quantidade de cada item é pelo menos 1.");
-            venda._itens.Add(new ItemVenda(venda, produto, quantidade));
+            venda._itens.Add(new ItemVenda(venda, variacao, quantidade));
         }
 
         Exigir(venda._itens.Count > 0, "RN-17", "Uma venda tem pelo menos 1 item.");

@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { AlertCircle, AlertTriangle, CheckCircle2, ImageOff, Loader2, Minus, Plus, Search } from 'lucide-react';
-import { Cliente, FrequenciaParcelas, Loja, Produto } from '../types/domain';
+import { Cliente, FrequenciaParcelas, Loja, Produto, Variacao } from '../types/domain';
 import { calcularParcelas, formatarDataCurta, formatarMoeda, lojaPodeCriarVendas, MAXIMO_PARCELAS } from '../services/calculadoraParcelas';
 import { somarMeses } from '../services/datas';
 import { ErroApi, novoId } from '../services/api';
@@ -48,11 +48,22 @@ export function NovaVenda({ loja, clientes, produtos, hoje, clienteInicial, onCr
   const [erro, setErro] = useState<string | null>(null);
   const [feita, setFeita] = useState<{ total: number; avisos: AvisoEstoque[] } | null>(null);
 
-  const ativos = useMemo(() => produtos.filter((p) => p.ativo).sort((a, b) => a.nome.localeCompare(b.nome)), [produtos]);
+  // Cada variação ativa (cor, tamanho, voltagem) é uma linha, com o preço e o estoque dela.
+  const linhas = useMemo(
+    () =>
+      produtos
+        .filter((p) => p.ativo)
+        .sort((a, b) => a.nome.localeCompare(b.nome))
+        .flatMap((produto) => produto.variacoes.filter((v) => v.ativo).map((variacao) => ({ produto, variacao }))),
+    [produtos],
+  );
   const termo = busca.trim().toLowerCase();
-  const lista = ativos.filter((p) => !termo || p.nome.toLowerCase().includes(termo) || p.categoria.toLowerCase().includes(termo));
-  const escolhidos = ativos.filter((p) => (qtd[p.id] ?? 0) > 0);
-  const total = Math.round(escolhidos.reduce((s, p) => s + p.preco * qtd[p.id], 0) * 100) / 100;
+  const lista = linhas.filter(
+    ({ produto: p, variacao: v }) =>
+      !termo || p.nome.toLowerCase().includes(termo) || p.categoria.toLowerCase().includes(termo) || v.descricao.toLowerCase().includes(termo),
+  );
+  const escolhidos = linhas.filter(({ variacao }) => (qtd[variacao.id] ?? 0) > 0);
+  const total = Math.round(escolhidos.reduce((s, { variacao: v }) => s + v.preco * qtd[v.id], 0) * 100) / 100;
   const entrada = paraNumero(entradaTexto);
   const parcelado = Math.round((total - entrada) * 100) / 100;
   const ordenados = [...clientes].sort((a, b) => a.nome.localeCompare(b.nome));
@@ -67,11 +78,12 @@ export function NovaVenda({ loja, clientes, produtos, hoje, clienteInicial, onCr
     : !clienteId ? 'Escolha o cliente.'
     : null;
   const previa = !problema ? calcularParcelas(parcelado, parcelas, frequencia, vencimento) : [];
-  const faltaEstoque = escolhidos.filter((p) => qtd[p.id] > p.estoque);
+  const faltaEstoque = escolhidos.filter(({ variacao: v }) => qtd[v.id] > v.estoque);
+  const nomeCompleto = (p: Produto, v: Variacao) => (v.descricao ? `${p.nome} (${v.descricao})` : p.nome);
 
-  const mudar = (p: Produto, delta: number) => {
+  const mudar = (v: Variacao, delta: number) => {
     setErro(null);
-    setQtd((q) => ({ ...q, [p.id]: Math.max(0, (q[p.id] ?? 0) + delta) }));
+    setQtd((q) => ({ ...q, [v.id]: Math.max(0, (q[v.id] ?? 0) + delta) }));
   };
 
   const escolherFrequencia = (f: FrequenciaParcelas) => {
@@ -88,7 +100,7 @@ export function NovaVenda({ loja, clientes, produtos, hoje, clienteInicial, onCr
       const avisos = await onCriar({
         id,
         clienteId,
-        itens: escolhidos.map((p) => ({ produtoId: p.id, quantidade: qtd[p.id] })),
+        itens: escolhidos.map(({ produto, variacao }) => ({ produtoId: produto.id, variacaoId: variacao.id, quantidade: qtd[variacao.id] })),
         entrada,
         frequencia,
         quantidadeParcelas: parcelas,
@@ -185,32 +197,34 @@ export function NovaVenda({ loja, clientes, produtos, hoje, clienteInicial, onCr
             </div>
           </div>
           <ul className="max-h-72 divide-y divide-slate-100 overflow-y-auto rounded-xl border border-slate-200">
-            {lista.map((p) => {
-              const n = qtd[p.id] ?? 0;
+            {lista.map(({ produto: p, variacao: v }) => {
+              const n = qtd[v.id] ?? 0;
+              const nome = nomeCompleto(p, v);
               return (
-                <li key={p.id} className={`flex items-center gap-3 p-2.5 ${n > 0 ? 'bg-emerald-50/60' : ''}`}>
+                <li key={v.id} className={`flex items-center gap-3 p-2.5 ${n > 0 ? 'bg-emerald-50/60' : ''}`}>
                   <div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-slate-100 text-slate-400">
                     {p.fotoUrl ? <img src={p.fotoUrl} alt="" className="h-full w-full object-cover" /> : <ImageOff className="h-4 w-4" />}
                   </div>
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-semibold text-slate-900">{p.nome}</p>
+                    {v.descricao && <p className="truncate text-sm font-medium text-slate-700">{v.descricao}</p>}
                     <p className="text-sm tabular-nums text-slate-600">
-                      {formatarMoeda(p.preco)} ·{' '}
-                      <span className={p.estoque - n < 0 ? 'font-semibold text-red-700' : p.estoque > 0 ? 'text-emerald-700' : 'text-red-700'}>
-                        {p.estoque > 0 ? `${p.estoque} no estoque` : 'sem estoque'}
+                      {formatarMoeda(v.preco)} ·{' '}
+                      <span className={v.estoque - n < 0 ? 'font-semibold text-red-700' : v.estoque > 0 ? 'text-emerald-700' : 'text-red-700'}>
+                        {v.estoque > 0 ? `${v.estoque} no estoque` : 'sem estoque'}
                       </span>
                     </p>
                   </div>
                   <div className="flex items-center gap-1">
                     {n > 0 && (
                       <>
-                        <button type="button" onClick={() => mudar(p, -1)} aria-label={`Tirar um ${p.nome}`} className="btn-tactile rounded-lg border border-slate-300 p-1.5 text-slate-700 hover:bg-white">
+                        <button type="button" onClick={() => mudar(v, -1)} aria-label={`Tirar um ${nome}`} className="btn-tactile rounded-lg border border-slate-300 p-1.5 text-slate-700 hover:bg-white">
                           <Minus className="h-4 w-4" />
                         </button>
                         <span className="w-7 text-center font-bold tabular-nums">{n}</span>
                       </>
                     )}
-                    <button type="button" onClick={() => mudar(p, 1)} aria-label={`Adicionar um ${p.nome}`} className="btn-tactile rounded-lg bg-emerald-600 p-1.5 text-white hover:bg-emerald-700">
+                    <button type="button" onClick={() => mudar(v, 1)} aria-label={`Adicionar um ${nome}`} className="btn-tactile rounded-lg bg-emerald-600 p-1.5 text-white hover:bg-emerald-700">
                       <Plus className="h-4 w-4" />
                     </button>
                   </div>
@@ -222,7 +236,7 @@ export function NovaVenda({ loja, clientes, produtos, hoje, clienteInicial, onCr
           {faltaEstoque.length > 0 && (
             <p className="mt-2 flex items-start gap-1.5 text-sm text-amber-800">
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-              Falta estoque de {faltaEstoque.map((p) => p.nome).join(', ')}. A venda pode ser feita, e a loja é avisada para repor.
+              Falta estoque de {faltaEstoque.map(({ produto, variacao }) => nomeCompleto(produto, variacao)).join(', ')}. A venda pode ser feita, e a loja é avisada para repor.
             </p>
           )}
         </div>

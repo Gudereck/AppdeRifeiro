@@ -46,6 +46,22 @@ public static class Consultas
         return somas.ToDictionary(s => s.ProdutoId, s => new SaldoEstoque(s.Disponivel, s.Avariado));
     }
 
+    /// <summary>Saldo de cada variação (cor, tamanho, voltagem), calculado no banco.</summary>
+    public static async Task<Dictionary<Guid, SaldoEstoque>> SaldosPorVariacaoAsync(CobrancaDbContext db, IReadOnlyCollection<Guid> produtos, CancellationToken ct = default)
+    {
+        var somas = await db.MovimentosEstoque
+            .Where(m => produtos.Contains(m.ProdutoId))
+            .GroupBy(m => m.VariacaoId)
+            .Select(g => new
+            {
+                VariacaoId = g.Key,
+                Disponivel = g.Where(m => m.Local == LocalEstoque.Disponivel).Sum(m => m.Quantidade),
+                Avariado = g.Where(m => m.Local == LocalEstoque.Avariado).Sum(m => m.Quantidade),
+            })
+            .ToListAsync(ct);
+        return somas.ToDictionary(s => s.VariacaoId, s => new SaldoEstoque(s.Disponivel, s.Avariado));
+    }
+
     /// <summary>Venda completa: itens (com ocorrências, para a situação) e parcelas com pagamentos.</summary>
     public static IQueryable<Venda> VendasCompletas(CobrancaDbContext db) =>
         db.Vendas

@@ -6,7 +6,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Cobranca.Api.Endpoints;
 
-public record ItemPedido(Guid ProdutoId, int Quantidade);
+/// <summary>VariacaoId: a cor, tamanho e voltagem escolhidos. Pode faltar só em produto de variação única.</summary>
+public record ItemPedido(Guid ProdutoId, int Quantidade, Guid? VariacaoId = null);
 
 /// <summary>
 /// Nova venda. Id e CriadaEm são opcionais: o celular manda os dele quando a venda foi feita offline (RN-40).
@@ -15,7 +16,9 @@ public record ItemPedido(Guid ProdutoId, int Quantidade);
 public record VendaPedido(Guid? Id, Guid ClienteId, List<ItemPedido> Itens, decimal Entrada,
     FrequenciaParcelas Frequencia, int QuantidadeParcelas, DateOnly? PrimeiroVencimento, DateTime? CriadaEm);
 
-public record ItemResposta(Guid Id, Guid ProdutoId, string NomeProduto, int Quantidade, decimal PrecoUnitario, decimal Subtotal, int QuantidadeDevolvida);
+/// <summary>NomeProduto já traz a variação: "Jogo de cama (Azul · Casal)".</summary>
+public record ItemResposta(Guid Id, Guid ProdutoId, Guid VariacaoId, string NomeProduto, string Variacao, int Quantidade,
+    decimal PrecoUnitario, decimal Subtotal, int QuantidadeDevolvida);
 
 public record PagamentoResposta(Guid Id, decimal Valor, DateTime RecebidoEm, Guid RecebidoPorId, string? FotoReciboUrl);
 
@@ -27,7 +30,7 @@ public record VendaResposta(Guid Id, Guid ClienteId, string ClienteNome, Guid Ve
     SituacaoVenda Situacao, IReadOnlyList<ItemResposta> Itens, IReadOnlyList<ParcelaResposta> Parcelas);
 
 /// <summary>RN-12: a venda não é barrada por falta de estoque, mas o vendedor fica sabendo.</summary>
-public record AvisoEstoque(Guid ProdutoId, string Nome, int Estoque);
+public record AvisoEstoque(Guid ProdutoId, Guid VariacaoId, string Nome, int Estoque);
 
 public record VendaCriadaResposta(VendaResposta Venda, IReadOnlyList<AvisoEstoque> Avisos);
 
@@ -161,7 +164,7 @@ public static class VendasEndpoints
         if (cliente is null) return new(Respostas.NaoEncontrado("Cliente"));
 
         var ids = pedido.Itens.Select(i => i.ProdutoId).Distinct().ToList();
-        var produtos = await db.Produtos.Where(p => ids.Contains(p.Id)).ToDictionaryAsync(p => p.Id, ct);
+        var produtos = await db.Produtos.Include(p => p.Variacoes).Where(p => ids.Contains(p.Id)).ToDictionaryAsync(p => p.Id, ct);
         var faltando = ids.FirstOrDefault(id => !produtos.ContainsKey(id));
         if (faltando != Guid.Empty) return new(Respostas.NaoEncontrado($"Produto {faltando}"));
 
@@ -179,23 +182,37 @@ public static class VendasEndpoints
         if (primeiroVencimento < diaDaVenda.AddDays(-1)) // -1: fuso de Brasília x UTC
             return new(Respostas.Regra("RN-23", "A 1ª parcela não pode vencer antes do dia da venda."));
 
+        // A variação escolhida (cor, tamanho, voltagem); sem ela, só vale produto de variação única.
+        var itens = new List<ItemNovo>();
+        foreach (var i in pedido.Itens)
+        {
+            var produto = produtos[i.ProdutoId];
+            if (i.VariacaoId is { } vid)
+            {
+                var variacao = produto.Variacoes.FirstOrDefault(v => v.Id == vid);
+                if (variacao is null) return new(Respostas.NaoEncontrado($"Variação {vid} do produto {produto.Nome}"));
+                itens.Add(new ItemNovo(produto, variacao, i.Quantidade));
+            }
+            else itens.Add(new ItemNovo(produto, produto.VariacaoUnica, i.Quantidade));
+        }
+
         var situacao = await Consultas.SituacaoDaLojaAsync(db, eu.LojaId, relogio.Hoje, ct);
 
         // O vendedor da venda é o do cliente: é ele quem vai cobrar (RN-16). Para o vendedor logado, é ele mesmo.
         var venda = Venda.Criar(pedido.Id ?? Guid.CreateVersion7(), situacao, cliente, cliente.VendedorId, criadaEm,
-            pedido.Itens.Select(i => new ItemNovo(produtos[i.ProdutoId], i.Quantidade)),
+            itens,
             pedido.Entrada, pedido.Frequencia, pedido.QuantidadeParcelas, primeiroVencimento);
         return new(null, venda, cliente, produtos);
     }
 
     private static async Task<List<AvisoEstoque>> AvisosAsync(CobrancaDbContext db, Venda venda, Dictionary<Guid, Produto> produtos, bool jaGravada, CancellationToken ct)
     {
-        var ids = venda.Itens.Select(i => i.ProdutoId).ToList();
-        var saldos = await Consultas.SaldosAsync(db, ids, ct);
+        var ids = venda.Itens.Select(i => i.ProdutoId).Distinct().ToList();
+        var saldos = await Consultas.SaldosPorVariacaoAsync(db, ids, ct);
         return venda.Itens
-            .Select(i => (i, depois: saldos.GetValueOrDefault(i.ProdutoId, SaldoEstoque.Zero).Disponivel - (jaGravada ? 0 : i.Quantidade)))
+            .Select(i => (i, depois: saldos.GetValueOrDefault(i.VariacaoId, SaldoEstoque.Zero).Disponivel - (jaGravada ? 0 : i.Quantidade)))
             .Where(x => x.depois < 0)
-            .Select(x => new AvisoEstoque(x.i.ProdutoId, produtos[x.i.ProdutoId].Nome, x.depois))
+            .Select(x => new AvisoEstoque(x.i.ProdutoId, x.i.VariacaoId, NomeComVariacao(produtos, x.i), x.depois))
             .ToList();
     }
 
@@ -206,7 +223,7 @@ public static class VendasEndpoints
     {
         var produtoIds = vendas.SelectMany(v => v.Itens).Select(i => i.ProdutoId).Distinct().ToList();
         var clienteIds = vendas.Select(v => v.ClienteId).Distinct().ToList();
-        var produtos = await db.Produtos.AsNoTracking().Where(p => produtoIds.Contains(p.Id)).ToDictionaryAsync(p => p.Id, ct);
+        var produtos = await db.Produtos.AsNoTracking().Include(p => p.Variacoes).Where(p => produtoIds.Contains(p.Id)).ToDictionaryAsync(p => p.Id, ct);
         var clientes = await db.Clientes.AsNoTracking().Where(c => clienteIds.Contains(c.Id)).ToDictionaryAsync(c => c.Id, c => c.Nome, ct);
         return vendas.Select(v => Montar(v, clientes.GetValueOrDefault(v.ClienteId, ""), produtos, hoje)).ToList();
     }
@@ -217,10 +234,21 @@ public static class VendasEndpoints
             p.ValorPago, p.Saldo, p.Status, p.EstaAtrasada(hoje), p.DiasDeAtraso(hoje),
             p.Pagamentos.OrderBy(x => x.RecebidoEm)
                 .Select(x => new PagamentoResposta(x.Id, x.Valor, x.RecebidoEm, x.RecebidoPorId, x.FotoReciboUrl)).ToList())).ToList();
-        var itens = v.Itens.Select(i => new ItemResposta(i.Id, i.ProdutoId, produtos.TryGetValue(i.ProdutoId, out var p) ? p.Nome : "",
-            i.Quantidade, i.PrecoUnitario, i.Subtotal, i.QuantidadeDevolvida)).ToList();
+        var itens = v.Itens.Select(i => new ItemResposta(i.Id, i.ProdutoId, i.VariacaoId, NomeComVariacao(produtos, i),
+            DescricaoDaVariacao(produtos, i), i.Quantidade, i.PrecoUnitario, i.Subtotal, i.QuantidadeDevolvida)).ToList();
         var pago = parcelas.Sum(p => p.ValorPago);
         return new VendaResposta(v.Id, v.ClienteId, clienteNome, v.VendedorId, v.CriadaEm, v.Entrada, v.Frequencia,
             v.Total, v.ValorParcelado, pago, v.ValorParcelado - pago, v.Situacao, itens, parcelas);
+    }
+
+    private static string DescricaoDaVariacao(IReadOnlyDictionary<Guid, Produto> produtos, ItemVenda i) =>
+        produtos.TryGetValue(i.ProdutoId, out var p) ? p.Variacoes.FirstOrDefault(v => v.Id == i.VariacaoId)?.Descricao ?? "" : "";
+
+    /// <summary>"Jogo de cama (Azul · Casal)", ou só o nome quando o produto não varia.</summary>
+    private static string NomeComVariacao(IReadOnlyDictionary<Guid, Produto> produtos, ItemVenda i)
+    {
+        if (!produtos.TryGetValue(i.ProdutoId, out var p)) return "";
+        var descricao = DescricaoDaVariacao(produtos, i);
+        return descricao.Length == 0 ? p.Nome : $"{p.Nome} ({descricao})";
     }
 }

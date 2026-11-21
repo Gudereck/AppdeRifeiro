@@ -41,6 +41,21 @@ export interface Usuario {
   fimExpediente: string;    // HH:mm
 }
 
+/** Combinação vendável do produto. Cor, tamanho e voltagem vêm vazios quando não se aplicam. */
+export interface Variacao {
+  id: string;
+  cor: string;
+  tamanho: string;
+  voltagem: string;
+  /** "Azul · Casal · 220V"; vazio na variação padrão (produto que não varia). */
+  descricao: string;
+  preco: number;
+  estoque: number;
+  quantidadeAvariada: number;
+  precisaReposicao: boolean;
+  ativo: boolean;
+}
+
 export interface Produto {
   id: string;
   lojaId: string;
@@ -56,6 +71,8 @@ export interface Produto {
   cadastradoPorId: string;
   // RN-13: produto com vendas não é excluído, só desativado
   ativo: boolean;
+  /** Pelo menos uma. O preço do produto é o menor entre elas ("a partir de"); o estoque, a soma. */
+  variacoes: Variacao[];
 }
 
 export interface Cliente {

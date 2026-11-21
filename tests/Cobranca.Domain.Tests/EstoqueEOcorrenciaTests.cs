@@ -28,7 +28,7 @@ public class EstoqueEOcorrenciaTests
         var item = venda.Itens[0];
 
         var devolucao = new Ocorrencia(item, TipoOcorrencia.Devolucao, 1, comDefeito: false, "Desistiu", DateTime.UtcNow, _c.Vendedor.Id);
-        movimentos.Add(MovimentoEstoque.Retorno(devolucao, item.ProdutoId, 1, comDefeito: false, _c.Vendedor.Id));
+        movimentos.Add(MovimentoEstoque.Retorno(devolucao, item, 1, comDefeito: false, _c.Vendedor.Id));
 
         Assert.Equal(0, Estoque.Saldo(movimentos, _c.Panela.Id));
         Assert.Equal(SituacaoVenda.Devolvida, venda.Situacao);
@@ -67,7 +67,7 @@ public class EstoqueEOcorrenciaTests
             new Ocorrencia(item, TipoOcorrencia.TrocaOutroProduto, 1, false, "Quer outro", DateTime.UtcNow, _c.Vendedor.Id));
 
         var troca = new Ocorrencia(item, TipoOcorrencia.TrocaOutroProduto, 1, false, "Quer outro", DateTime.UtcNow,
-            _c.Vendedor.Id, AcertoOcorrencia.AbaterSaldo, 60m, produtoNovo: _c.Panela);
+            _c.Vendedor.Id, AcertoOcorrencia.AbaterSaldo, 60m, variacaoNova: _c.Panela.VariacaoUnica);
         Assert.Equal(80m, troca.PrecoNovo);
     }
 

@@ -167,7 +167,29 @@ internal class ProdutoConfig : IEntityTypeConfiguration<Produto>
         e.HasOne<Usuario>().WithMany()
             .HasForeignKey(x => new { x.LojaId, x.CadastradoPorId }).HasPrincipalKey(u => new { u.LojaId, u.Id })
             .OnDelete(DeleteBehavior.Restrict);
-        e.ToTable(t => t.HasCheckConstraint("CK_Produtos_Preco", "\"Preco\" > 0")); // RN-09
+        e.HasMany(x => x.Variacoes).WithOne()
+            .HasForeignKey(v => new { v.LojaId, v.ProdutoId }).HasPrincipalKey(p => new { p.LojaId, p.Id })
+            .OnDelete(DeleteBehavior.Restrict);
+        e.Navigation(x => x.Variacoes).UsePropertyAccessMode(PropertyAccessMode.Field);
+        e.Ignore(x => x.VariacaoUnica);
+        e.Ignore(x => x.PrecoAPartirDe);
+    }
+}
+
+internal class VariacaoConfig : IEntityTypeConfiguration<Variacao>
+{
+    public void Configure(EntityTypeBuilder<Variacao> e)
+    {
+        // Vazio (e não nulo) quando não se aplica, para o índice único comparar direito.
+        e.Property(x => x.Cor).HasMaxLength(Variacao.TamanhoMaximoTexto).IsRequired().HasDefaultValue("");
+        e.Property(x => x.Tamanho).HasMaxLength(Variacao.TamanhoMaximoTexto).IsRequired().HasDefaultValue("");
+        e.Property(x => x.Voltagem).HasMaxLength(Variacao.TamanhoMaximoTexto).IsRequired().HasDefaultValue("");
+        // (LojaId, ProdutoId, Id): estoque e itens apontam para cá, e o banco garante que variação e produto combinam.
+        e.HasAlternateKey(x => new { x.LojaId, x.ProdutoId, x.Id });
+        e.HasIndex(x => new { x.ProdutoId, x.Cor, x.Tamanho, x.Voltagem }).IsUnique();
+        e.Ignore(x => x.Descricao);
+        e.Ignore(x => x.EhPadrao);
+        e.ToTable(t => t.HasCheckConstraint("CK_Variacoes_Preco", "\"Preco\" > 0")); // RN-09
     }
 }
 
@@ -175,8 +197,8 @@ internal class MovimentoEstoqueConfig : IEntityTypeConfiguration<MovimentoEstoqu
 {
     public void Configure(EntityTypeBuilder<MovimentoEstoque> e)
     {
-        e.HasOne<Produto>().WithMany()
-            .HasForeignKey(x => new { x.LojaId, x.ProdutoId }).HasPrincipalKey(p => new { p.LojaId, p.Id })
+        e.HasOne<Variacao>().WithMany()
+            .HasForeignKey(x => new { x.LojaId, x.ProdutoId, x.VariacaoId }).HasPrincipalKey(v => new { v.LojaId, v.ProdutoId, v.Id })
             .OnDelete(DeleteBehavior.Restrict);
         e.HasOne<ItemVenda>().WithMany()
             .HasForeignKey(x => new { x.LojaId, x.ItemVendaId }).HasPrincipalKey(i => new { i.LojaId, i.Id })
@@ -188,7 +210,8 @@ internal class MovimentoEstoqueConfig : IEntityTypeConfiguration<MovimentoEstoqu
             .HasForeignKey(x => new { x.LojaId, x.UsuarioId }).HasPrincipalKey(u => new { u.LojaId, u.Id })
             .OnDelete(DeleteBehavior.Restrict);
         e.HasIndex(x => x.ItemVendaId).IsUnique().HasFilter("\"ItemVendaId\" IS NOT NULL"); // uma saída por item
-        e.HasIndex(x => new { x.LojaId, x.ProdutoId, x.Local }); // soma do saldo
+        e.HasIndex(x => new { x.LojaId, x.ProdutoId, x.Local }); // soma do saldo do produto
+        e.HasIndex(x => new { x.LojaId, x.VariacaoId, x.Local }); // e de cada variação
         e.ToTable(t => t.HasCheckConstraint("CK_MovimentosEstoque_Quantidade", "\"Quantidade\" <> 0"));
     }
 }
@@ -225,14 +248,14 @@ internal class ItemVendaConfig : IEntityTypeConfiguration<ItemVenda>
 {
     public void Configure(EntityTypeBuilder<ItemVenda> e)
     {
-        e.HasOne<Produto>().WithMany()
-            .HasForeignKey(x => new { x.LojaId, x.ProdutoId }).HasPrincipalKey(p => new { p.LojaId, p.Id })
+        e.HasOne<Variacao>().WithMany()
+            .HasForeignKey(x => new { x.LojaId, x.ProdutoId, x.VariacaoId }).HasPrincipalKey(v => new { v.LojaId, v.ProdutoId, v.Id })
             .OnDelete(DeleteBehavior.Restrict);
         e.HasMany(x => x.Ocorrencias).WithOne()
             .HasForeignKey(o => new { o.LojaId, o.ItemVendaId }).HasPrincipalKey(i => new { i.LojaId, i.Id })
             .OnDelete(DeleteBehavior.Restrict);
         e.Navigation(x => x.Ocorrencias).UsePropertyAccessMode(PropertyAccessMode.Field);
-        e.HasIndex(x => new { x.VendaId, x.ProdutoId }).IsUnique();
+        e.HasIndex(x => new { x.VendaId, x.VariacaoId }).IsUnique();
         e.Ignore(x => x.Subtotal);
         e.Ignore(x => x.QuantidadeDevolvida);
         e.ToTable(t =>
@@ -286,8 +309,8 @@ internal class OcorrenciaConfig : IEntityTypeConfiguration<Ocorrencia>
         e.Property(x => x.Motivo).HasMaxLength(500).IsRequired();
         e.Property(x => x.FotoUrl).HasMaxLength(500);
         e.Property(x => x.RegistradaEm).HasColumnType("timestamp with time zone");
-        e.HasOne<Produto>().WithMany()
-            .HasForeignKey(x => new { x.LojaId, x.ProdutoNovoId }).HasPrincipalKey(p => new { p.LojaId, p.Id })
+        e.HasOne<Variacao>().WithMany()
+            .HasForeignKey(x => new { x.LojaId, x.ProdutoNovoId, x.VariacaoNovaId }).HasPrincipalKey(v => new { v.LojaId, v.ProdutoId, v.Id })
             .OnDelete(DeleteBehavior.Restrict);
         e.HasOne<Usuario>().WithMany()
             .HasForeignKey(x => new { x.LojaId, x.RegistradaPorId }).HasPrincipalKey(u => new { u.LojaId, u.Id })
@@ -297,7 +320,8 @@ internal class OcorrenciaConfig : IEntityTypeConfiguration<Ocorrencia>
             t.HasCheckConstraint("CK_Ocorrencias_Quantidade", "\"Quantidade\" > 0");
             t.HasCheckConstraint("CK_Ocorrencias_Valor", "\"Valor\" >= 0");
             t.HasCheckConstraint("CK_Ocorrencias_ProdutoNovo",
-                "(\"ProdutoNovoId\" IS NOT NULL) = (\"Tipo\" = 'TrocaOutroProduto')");
+                "(\"VariacaoNovaId\" IS NOT NULL) = (\"Tipo\" = 'TrocaOutroProduto')");
+            t.HasCheckConstraint("CK_Ocorrencias_ProdutoEVariacao", "(\"ProdutoNovoId\" IS NULL) = (\"VariacaoNovaId\" IS NULL)");
         });
     }
 }
