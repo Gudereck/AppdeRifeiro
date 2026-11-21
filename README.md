@@ -12,8 +12,10 @@ A modelagem do banco (normalizada até a 3ª forma normal, com diagrama) está e
 |---|---|
 | `src/Cobranca.Domain` | Entidades e regras, sem dependência de banco (parcelas: `Servicos/CalculadoraParcelas.cs`) |
 | `src/Cobranca.Infrastructure` | `CobrancaDbContext`, filtro global por loja (RN-02), migrations |
-| `src/Cobranca.Api` | API ASP.NET Core |
+| `src/Cobranca.Api` | API ASP.NET Core: rotas de cada área (contrato em [docs/api.md](docs/api.md)) |
+| `src/Cobranca.Web` | Site (Vite, React, Tailwind) |
 | `tests/Cobranca.Domain.Tests` | Testes xUnit das regras |
+| `tests/Cobranca.Api.Tests` | Testes da API contra um PostgreSQL de verdade (precisam de `TESTES_POSTGRES`, ver [docs/api.md](docs/api.md#rodar-os-testes-da-api)) |
 
 ## Rodar
 
@@ -58,8 +60,11 @@ Passo a passo em [docs/deploy-vps.md](docs/deploy-vps.md).
 
 ## Provisório
 
-- As telas ainda usam os dados de exemplo (`src/Cobranca.Web/src/data/mockData.ts`). Só o administrador entra
+- A API já tem todas as rotas (clientes, catálogo, estoque, vendas, consignado, cobrança, rota, operação, admin),
+  mas as telas ainda usam os dados de exemplo (`src/Cobranca.Web/src/data/mockData.ts`). Só o administrador entra
   pela API; as contas das lojas de exemplo entram com a senha de demonstração, sem passar pelo servidor.
+- Multa e juros (RN-29 a RN-31) ficam só na tela: a API guarda a configuração, mas não cobra.
+- Troca por outro produto não recalcula as parcelas (RN-50, TODO no domínio).
 - Pagamento acima do saldo é recusado (dúvida em aberto "Pagamento a mais").
 - Máximo de 12 parcelas (suposição das dúvidas em aberto).
 - App do vendedor (offline): tecnologia ainda não escolhida.

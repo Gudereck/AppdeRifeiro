@@ -9,7 +9,8 @@ namespace Cobranca.Api.Comum;
 /// Transforma exceções conhecidas em respostas claras, com a mensagem em "detail":
 /// - regra de negócio violada (ex.: pagamento acima do saldo, RN-26) → 422 com o código da regra;
 /// - duas pessoas mexendo no mesmo registro ao mesmo tempo → 409;
-/// - restrição do banco (registro repetido, texto longo demais) → 409 ou 422.
+/// - restrição do banco (registro repetido, texto longo demais) → 409 ou 422;
+/// - pedido recusado pelo servidor (ex.: envio grande demais) → o código dele (413, 400).
 /// Qualquer outro erro vira 500 genérico: detalhes e pilha de chamadas ficam só no log, nunca na resposta.
 /// </summary>
 public class TratamentoDeErros(IProblemDetailsService problemas, ILogger<TratamentoDeErros> log) : IExceptionHandler
@@ -19,6 +20,9 @@ public class TratamentoDeErros(IProblemDetailsService problemas, ILogger<Tratame
         var (status, mensagem, regra) = erro switch
         {
             RegraDeNegocioException r => (422, r.Message, r.Regra),
+            // Pedido recusado pelo próprio servidor (corpo grande demais, formulário malformado): mantém o código dele.
+            BadHttpRequestException b => (b.StatusCode, b.StatusCode == StatusCodes.Status413PayloadTooLarge
+                ? "O envio passa do tamanho permitido." : "Pedido inválido.", null),
             DbUpdateConcurrencyException => (409, "Outra pessoa alterou este registro ao mesmo tempo. Atualize e tente de novo.", null),
             DbUpdateException { InnerException: PostgresException pg } => DoBanco(pg),
             _ => (0, "", null),

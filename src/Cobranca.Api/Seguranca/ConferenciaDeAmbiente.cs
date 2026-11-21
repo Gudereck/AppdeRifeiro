@@ -41,6 +41,10 @@ public static class ConferenciaDeAmbiente
         else if (string.IsNullOrWhiteSpace(adminEmail))
             log.Configuracao("Administrador não configurado: ninguém entra como Admin. Rode o comando criar-admin.");
 
+        if (!ambiente.IsDevelopment()
+            && (config["LIMITE_LOGIN_POR_MINUTO"] is { Length: > 0 } || config["LIMITE_API_POR_MINUTO"] is { Length: > 0 }))
+            log.Configuracao("Limites de requisições alterados por LIMITE_LOGIN_POR_MINUTO/LIMITE_API_POR_MINUTO. Isso é só para testes automáticos.");
+
         if (problemas.Count == 0) return;
 
         foreach (var p in problemas) log.Configuracao(p);
