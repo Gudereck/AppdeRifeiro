@@ -102,6 +102,13 @@ public static class SementeDemo
         {
             var p = new Produto(principal.Id, nome, preco, dono.Id, categorias[categoria].Id);
             db.Produtos.Add(p);
+            Estocar(p.Padrao!, entrada, paraCarlos, paraFernanda, avaria);
+            return p;
+        }
+
+        // Estoque de uma variação: entra no depósito, uma parte vai para o carro de cada vendedor
+        void Estocar(Variacao p, int entrada, int paraCarlos, int paraFernanda, int avaria = 0)
+        {
             db.MovimentosEstoque.Add(MovimentoEstoque.Entrada(p, deposito, entrada, dono.Id));
             foreach (var (carro, qtd) in new[] { (carroCarlos, paraCarlos), (carroFernanda, paraFernanda) })
             {
@@ -116,7 +123,6 @@ public static class SementeDemo
                 var (s, e) = MovimentoEstoque.Avaria(p, deposito, avariados, avaria, dono.Id);
                 db.MovimentosEstoque.AddRange(s, e);
             }
-            return p;
         }
         var turim = Item("Jogo de Panelas Antiaderente 7 Peças Turim", "Cozinha", 289.90m, 12, 4, 2, avaria: 1);
         var edredom = Item("Edredom Casal Queen Dupla Face 400 Fios", "Cama & Enxoval", 198.00m, 3, 3, 0);
@@ -124,6 +130,16 @@ public static class SementeDemo
         var faqueiro = Item("Faqueiro Inox 42 Peças com Maleta de Madeira", "Mesa Posta", 240.00m, 1, 0, 1);
         var lencol = Item("Jogo de Lençol King 4 Peças Percal 300 Fios", "Cama & Enxoval", 175.00m, 15, 5, 3);
         var pressao = Item("Panela de Pressão Fechamento Externo 4,5L", "Cozinha", 145.00m, 10, 4, 2, avaria: 1);
+
+        // Produto com cor e tamanho: cada combinação tem o próprio estoque (o casal sai mais barato)
+        var jogoCama = new Produto(principal.Id, "Jogo de Cama Malha 100% Algodão", 129.90m, dono.Id, categorias["Cama & Enxoval"].Id);
+        db.Produtos.Add(jogoCama);
+        foreach (var (cor, tamanho, preco, entrada, carlosQtd, fernandaQtd) in new (string, string, decimal?, int, int, int)[]
+        {
+            ("Azul", "Queen", null, 6, 2, 1), ("Azul", "Casal", 109.90m, 4, 1, 1),
+            ("Cinza", "Queen", null, 5, 2, 0), ("Rosa", "Casal", 109.90m, 3, 0, 2),
+        })
+            Estocar(jogoCama.AdicionarVariacao(cor, tamanho, preco: preco), entrada, carlosQtd, fernandaQtd);
 
         // ------------------------------------------------ Clientes
         Cliente Freguês(Usuario vendedor, string nome, string tel, string rua, string num, string? compl, string bairro, string refer, double? lat, double? lng)

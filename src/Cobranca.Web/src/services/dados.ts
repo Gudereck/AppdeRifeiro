@@ -78,7 +78,8 @@ export const criarCliente = async (c: ClienteNovoApi) =>
 export interface VendaNovaApi {
   modalidade: 'Crediario' | 'Consignado';
   clienteId: string;
-  itens: { produtoId: string; quantidade: number }[];
+  /** Cada item é uma cor/tamanho do produto. */
+  itens: { variacaoId: string; quantidade: number }[];
   entrada: number;
   frequencia: string;
   quantidadeParcelas: number;
@@ -103,6 +104,25 @@ export const mudarFoto = (id: string, fotoUrl: string | undefined) => chamar<voi
 export const mudarAtivoProduto = (id: string, ativo: boolean) => chamar<void>('PUT', `/telas/produtos/${id}/ativo`, { ativo });
 export const ajustarEstoque = (id: string, diferenca: number) => chamar<void>('POST', `/telas/produtos/${id}/estoque`, { diferenca });
 export const registrarAvaria = (id: string) => chamar<void>('POST', `/telas/produtos/${id}/avaria`);
+
+// Cores e tamanhos (variações)
+export interface VariacaoApi {
+  cor?: string;
+  tamanho?: string;
+  codigo?: string;
+  /** Vazio = preço do produto. */
+  preco?: number;
+  fotoUrl?: string;
+  /** Só ao criar: quanto entra no depósito. */
+  estoque?: number;
+}
+export const adicionarVariacao = (produtoId: string, v: VariacaoApi) =>
+  chamar<{ id: string }>('POST', `/telas/produtos/${produtoId}/variacoes`, v);
+export const alterarVariacao = (id: string, v: VariacaoApi) => chamar<void>('PUT', `/telas/variacoes/${id}`, v);
+export const mudarAtivoVariacao = (id: string, ativo: boolean) => chamar<void>('PUT', `/telas/variacoes/${id}/ativo`, { ativo });
+export const ajustarEstoqueVariacao = (id: string, diferenca: number) =>
+  chamar<void>('POST', `/telas/variacoes/${id}/estoque`, { diferenca });
+export const registrarAvariaVariacao = (id: string) => chamar<void>('POST', `/telas/variacoes/${id}/avaria`);
 export const mudarAtivoUsuario = (id: string, ativo: boolean) => chamar<void>('PUT', `/telas/usuarios/${id}/ativo`, { ativo });
 export const configurarLoja = (c: { multaEJurosAtivos?: boolean; percentualMulta?: number; percentualJurosMensal?: number; minutosPorVisita?: number }) =>
   chamar<void>('PUT', '/telas/loja', c);

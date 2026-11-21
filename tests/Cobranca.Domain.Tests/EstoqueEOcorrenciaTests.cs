@@ -12,14 +12,14 @@ public class EstoqueEOcorrenciaTests
     [Fact]
     public void Transferencia_do_deposito_para_o_carro()
     {
-        var movimentos = new List<MovimentoEstoque> { MovimentoEstoque.Entrada(_c.Panela, _c.Deposito, 10, _c.Vendedor.Id) };
+        var movimentos = new List<MovimentoEstoque> { MovimentoEstoque.Entrada(_c.Panela.Padrao!, _c.Deposito, 10, _c.Vendedor.Id) };
         var t = new Transferencia(_c.Deposito, _c.Carro, DateTime.UtcNow, _c.Vendedor.Id);
-        var (saida, entrada) = t.Mover(_c.Panela, 4);
+        var (saida, entrada) = t.Mover(_c.Panela.Padrao!, 4);
         movimentos.AddRange([saida, entrada]);
 
-        Assert.Equal(6, Estoque.Saldo(movimentos, _c.Panela.Id, _c.Deposito.Id));
-        Assert.Equal(4, Estoque.Saldo(movimentos, _c.Panela.Id, _c.Carro.Id));
-        Assert.Equal(10, Estoque.Saldo(movimentos, _c.Panela.Id, [_c.Deposito, _c.Carro]));
+        Assert.Equal(6, Estoque.Saldo(movimentos, _c.Panela.Padrao!.Id, _c.Deposito.Id));
+        Assert.Equal(4, Estoque.Saldo(movimentos, _c.Panela.Padrao!.Id, _c.Carro.Id));
+        Assert.Equal(10, Estoque.Saldo(movimentos, _c.Panela.Padrao!.Id, [_c.Deposito, _c.Carro]));
         Assert.All(movimentos.Skip(1), m => Assert.Equal(t.Id, m.TransferenciaId));
     }
 
@@ -39,12 +39,12 @@ public class EstoqueEOcorrenciaTests
     [Fact]
     public void RN48_avaria_tira_do_carro_e_poe_nos_avariados()
     {
-        var movimentos = new List<MovimentoEstoque> { MovimentoEstoque.Entrada(_c.Panela, _c.Carro, 10, _c.Vendedor.Id) };
-        var (saida, entrada) = MovimentoEstoque.Avaria(_c.Panela, _c.Carro, _c.Avariados, 2, _c.Vendedor.Id);
+        var movimentos = new List<MovimentoEstoque> { MovimentoEstoque.Entrada(_c.Panela.Padrao!, _c.Carro, 10, _c.Vendedor.Id) };
+        var (saida, entrada) = MovimentoEstoque.Avaria(_c.Panela.Padrao!, _c.Carro, _c.Avariados, 2, _c.Vendedor.Id);
         movimentos.AddRange([saida, entrada]);
 
-        Assert.Equal(8, Estoque.Saldo(movimentos, _c.Panela.Id, _c.Carro.Id));
-        Assert.Equal(2, Estoque.Saldo(movimentos, _c.Panela.Id, _c.Avariados.Id));
+        Assert.Equal(8, Estoque.Saldo(movimentos, _c.Panela.Padrao!.Id, _c.Carro.Id));
+        Assert.Equal(2, Estoque.Saldo(movimentos, _c.Panela.Padrao!.Id, _c.Avariados.Id));
     }
 
     [Fact]
@@ -55,9 +55,9 @@ public class EstoqueEOcorrenciaTests
         var item = venda.Itens[0];
 
         var devolucao = new Ocorrencia(item, TipoOcorrencia.Devolucao, 1, comDefeito: false, "Desistiu", DateTime.UtcNow, _c.Vendedor.Id);
-        movimentos.Add(MovimentoEstoque.Retorno(devolucao, item.ProdutoId, 1, _c.Carro, _c.Vendedor.Id));
+        movimentos.Add(MovimentoEstoque.Retorno(devolucao, item.VariacaoId, 1, _c.Carro, _c.Vendedor.Id));
 
-        Assert.Equal(0, Estoque.Saldo(movimentos, _c.Panela.Id, _c.Carro.Id));
+        Assert.Equal(0, Estoque.Saldo(movimentos, _c.Panela.Padrao!.Id, _c.Carro.Id));
         Assert.Equal(SituacaoVenda.Devolvida, venda.Situacao);
     }
 
@@ -92,7 +92,7 @@ public class EstoqueEOcorrenciaTests
             new Ocorrencia(item, TipoOcorrencia.TrocaOutroProduto, 1, false, "Quer outro", DateTime.UtcNow, _c.Vendedor.Id));
 
         var troca = new Ocorrencia(item, TipoOcorrencia.TrocaOutroProduto, 1, false, "Quer outro", DateTime.UtcNow,
-            _c.Vendedor.Id, AcertoOcorrencia.AbaterSaldo, 60m, produtoNovo: _c.Panela);
+            _c.Vendedor.Id, AcertoOcorrencia.AbaterSaldo, 60m, variacaoNova: _c.Panela.Padrao);
         Assert.Equal(80m, troca.PrecoNovo);
     }
 

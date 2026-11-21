@@ -61,6 +61,25 @@ export interface Produto {
   cadastradoPorId: string;
   // RN-13: produto com vendas não é excluído, só desativado
   ativo: boolean;
+  /** Cores/tamanhos. Produto sem opções tem uma só, a padrão (sem cor nem tamanho). */
+  variacoes: Variacao[];
+}
+
+/** Uma versão vendável do produto: é ela que tem estoque e vai na venda. */
+export interface Variacao {
+  id: string;
+  cor?: string;
+  tamanho?: string;
+  codigo?: string;
+  /** O preço que vale: o próprio ou, se não tiver, o do produto. */
+  preco: number;
+  precoProprio?: number;
+  fotoUrl?: string;
+  ativo: boolean;
+  /** Mesma regra do produto: do vendedor = o que está com ele; do dono = total da loja. */
+  estoque: number;
+  quantidadeAvariada: number;
+  estoqueDeposito?: number;
 }
 
 export interface Cliente {
@@ -83,7 +102,11 @@ export interface ItemVenda {
   lojaId: string;
   vendaId: string;
   produtoId: string;
+  /** A cor/tamanho que foi vendida. */
+  variacaoId?: string;
   nomeProduto: string;
+  /** "Azul · Queen"; vazio quando o produto não tem opções. */
+  variacao?: string;
   quantidade: number;
   // RN-17: preço congelado no momento da venda
   precoUnitario: number;

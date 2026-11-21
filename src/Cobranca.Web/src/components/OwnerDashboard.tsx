@@ -35,6 +35,8 @@ import {
   obterSaldoParcela,
   parcelaEstaAtrasada,
 } from '../services/calculadoraParcelas';
+import { descreverVariacao, nomeComVariacao, nomeDoItem, temOpcoes } from '../services/variacoes';
+import { VariacoesProduto, type AcoesVariacao } from './VariacoesProduto';
 import { dataPorExtenso, diasEntre, plural, quandoRelativo } from '../services/datas';
 import { prepararFoto } from '../services/imagem';
 
@@ -56,6 +58,8 @@ interface OwnerDashboardProps {
   onAlternarAtivoUsuario: (usuarioId: string) => void;
   onAtualizarLoja: (parcial: Partial<Loja>) => void;
   onAlterarFotoProduto: (produtoId: string, fotoUrl: string | undefined) => void;
+  /** Cores e tamanhos dos produtos. */
+  acoesVariacao: AcoesVariacao;
   usuarioNome: string;
   onSair: () => void;
 }
@@ -144,6 +148,7 @@ export const OwnerDashboard: React.FC<OwnerDashboardProps> = ({
   onAlternarAtivoUsuario,
   onAtualizarLoja,
   onAlterarFotoProduto,
+  acoesVariacao,
   usuarioNome,
   onSair,
 }) => {
@@ -180,7 +185,14 @@ export const OwnerDashboard: React.FC<OwnerDashboardProps> = ({
   const totalAReceber = aReceber.reduce((s, l) => s + l.saldo, 0);
   const totalAtrasado = atrasadas.reduce((s, l) => s + l.saldo, 0);
   const totalHoje = vencemHoje.reduce((s, l) => s + l.saldo, 0);
-  const produtosParaRepor = produtos.filter((p) => p.ativo && p.estoque <= 0); // RN-12
+  // RN-12: o que acabou, por cor/tamanho (uma cor pode acabar mesmo com o produto ainda tendo outras)
+  const produtosParaRepor = produtos.flatMap((p) =>
+    p.ativo
+      ? p.variacoes
+          .filter((v) => v.ativo && v.estoque <= 0)
+          .map((v) => ({ ...p, nome: nomeComVariacao(p.nome, descreverVariacao(v)) }))
+      : [],
+  );
 
   // Mais urgente primeiro: mais dias de atraso, depois hoje, depois os próximos vencimentos.
   const urgencia = (l: LinhaCobranca) => (l.saldo <= 0 ? 1e6 : l.atrasada ? -l.diasAtraso : l.diasParaVencer);
@@ -463,6 +475,7 @@ export const OwnerDashboard: React.FC<OwnerDashboardProps> = ({
             onAlternarAtivoProduto={onAlternarAtivoProduto}
             onAlterarPrecoProduto={onAlterarPrecoProduto}
             onAlterarFotoProduto={onAlterarFotoProduto}
+            acoesVariacao={acoesVariacao}
           />
         )}
 
@@ -801,6 +814,7 @@ function AbaProdutos(props: {
   onAlternarAtivoProduto: OwnerDashboardProps['onAlternarAtivoProduto'];
   onAlterarPrecoProduto: OwnerDashboardProps['onAlterarPrecoProduto'];
   onAlterarFotoProduto: OwnerDashboardProps['onAlterarFotoProduto'];
+  acoesVariacao: AcoesVariacao;
 }) {
   const [foto, setFoto] = useState<string | undefined>();
   const [nome, setNome] = useState('');
@@ -843,7 +857,7 @@ function AbaProdutos(props: {
             <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
             <div className="text-sm">
               <p className="font-semibold text-amber-900">
-                {plural(props.paraRepor.length, 'produto acabou', 'produtos acabaram')}:{' '}
+                {plural(props.paraRepor.length, 'item acabou', 'itens acabaram')}:{' '}
                 {props.paraRepor.map((p) => p.nome).join(', ')}
               </p>
               <p className="text-amber-800">
@@ -935,8 +949,11 @@ function AbaProdutos(props: {
                   </div>
                 </div>
 
+                {/* Cores/tamanhos: o estoque é de cada uma */}
+                <VariacoesProduto produto={prod} acoes={props.acoesVariacao} />
+
                 <div className="mt-3 flex flex-wrap gap-2">
-                  {prod.ativo && (
+                  {prod.ativo && !temOpcoes(prod) && (
                     <>
                       <button
                         type="button"
@@ -1073,7 +1090,7 @@ function ConsignadosPendentes(props: { vendas: Venda[]; clientes: Cliente[]; usu
               <div className="min-w-0 flex-1">
                 <p className="font-semibold text-slate-900">{cliente?.nome ?? 'Cliente'}</p>
                 <p className="truncate text-sm text-slate-600">
-                  {v.itens.map((i) => `${i.quantidade}× ${i.nomeProduto}`).join(', ')}
+                  {v.itens.map((i) => `${i.quantidade}× ${nomeDoItem(i)}`).join(', ')}
                 </p>
                 <p className="text-xs text-slate-500">
                   Deixado em {formatarDataCurta(v.criadaEm)} · vendedor {vendedor?.nome.split(' ')[0] ?? '—'}

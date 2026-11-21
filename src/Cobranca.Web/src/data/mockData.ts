@@ -126,7 +126,8 @@ export const USUARIOS_INICIAIS: Usuario[] = [
   },
 ];
 
-export const PRODUTOS_INICIAIS: Produto[] = [
+// Sem uso nas telas (os produtos vêm da API); ficam só como referência, sem as variações.
+export const PRODUTOS_INICIAIS: Omit<Produto, 'variacoes'>[] = [
   {
     id: 'prod-01',
     lojaId: LOJA_INICIAL.id,

@@ -13,9 +13,9 @@ public class Ocorrencia : EntidadeDaLoja
     public int Quantidade { get; private set; }
     public bool ComDefeito { get; private set; }
     public string Motivo { get; private set; } = "";
-    /// <summary>Só na troca por outro produto.</summary>
-    public Guid? ProdutoNovoId { get; private set; }
-    /// <summary>Preço do produto novo no momento da troca (fato da troca, como o PrecoUnitario do item).</summary>
+    /// <summary>Só na troca por outro produto (ou outra cor/tamanho): a variação que o cliente levou.</summary>
+    public Guid? VariacaoNovaId { get; private set; }
+    /// <summary>Preço da variação nova no momento da troca (fato da troca, como o PrecoUnitario do item).</summary>
     public decimal? PrecoNovo { get; private set; }
     public AcertoOcorrencia Acerto { get; private set; }
     /// <summary>Valor acertado (abatido, estornado ou virado crédito). Zero quando não há dinheiro envolvido.</summary>
@@ -28,13 +28,17 @@ public class Ocorrencia : EntidadeDaLoja
 
     public Ocorrencia(ItemVenda item, TipoOcorrencia tipo, int quantidade, bool comDefeito, string motivo,
         DateTime registradaEm, Guid registradaPorId, AcertoOcorrencia acerto = AcertoOcorrencia.Nenhum, decimal valor = 0,
-        Produto? produtoNovo = null, string? fotoUrl = null)
+        Variacao? variacaoNova = null, string? fotoUrl = null)
     {
         Exigir(quantidade > 0, "RN-46", "Informe a quantidade.");
         Exigir(valor >= 0, "RN-51", "O valor do acerto não pode ser negativo.");
-        Exigir((tipo == TipoOcorrencia.TrocaOutroProduto) == (produtoNovo is not null), "RN-50",
+        Exigir((tipo == TipoOcorrencia.TrocaOutroProduto) == (variacaoNova is not null), "RN-50",
             "Informe o produto novo só na troca por outro produto.");
-        if (produtoNovo is not null) ExigirMesmaLoja(item.LojaId, produtoNovo, "RN-02");
+        if (variacaoNova is not null)
+        {
+            ExigirMesmaLoja(item.LojaId, variacaoNova, "RN-02");
+            Exigir(variacaoNova.Id != item.VariacaoId, "RN-50", "O produto novo é igual ao trocado: use a troca pelo mesmo produto.");
+        }
 
         LojaId = item.LojaId;
         ItemVendaId = item.Id;
@@ -42,8 +46,8 @@ public class Ocorrencia : EntidadeDaLoja
         Quantidade = quantidade;
         ComDefeito = comDefeito;
         Motivo = motivo.Trim();
-        ProdutoNovoId = produtoNovo?.Id;
-        PrecoNovo = produtoNovo?.Preco;
+        VariacaoNovaId = variacaoNova?.Id;
+        PrecoNovo = variacaoNova?.Preco;
         Acerto = acerto;
         Valor = valor;
         FotoUrl = fotoUrl;

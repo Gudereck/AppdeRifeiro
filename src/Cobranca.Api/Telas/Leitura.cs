@@ -104,7 +104,18 @@ public static class Leitura
         return dias == 7 ? "Semanal" : dias == 15 ? "Quinzenal" : "Mensal";
     }
 
-    public static VendaDto Venda(Venda v, IReadOnlyDictionary<Guid, string> nomesProdutos) => new(
+    /// <summary>Variações com o produto carregado (nome e preço), por Id, para descrever os itens das vendas.</summary>
+    public static async Task<Dictionary<Guid, Variacao>> VariacoesPorId(CobrancaDbContext db, CancellationToken ct) =>
+        await db.Variacoes.AsNoTracking().Include(v => v.Produto).ToDictionaryAsync(v => v.Id, ct);
+
+    private static ItemVendaDto Item(ItemVenda i, IReadOnlyDictionary<Guid, Variacao> variacoes)
+    {
+        var v = variacoes.GetValueOrDefault(i.VariacaoId);
+        return new ItemVendaDto(i.Id, i.LojaId, i.VendaId, v?.ProdutoId ?? Guid.Empty, i.VariacaoId,
+            v?.Produto.Nome ?? "Produto", v is null || v.EhPadrao ? null : v.Descricao, i.Quantidade, i.PrecoUnitario);
+    }
+
+    public static VendaDto Venda(Venda v, IReadOnlyDictionary<Guid, Variacao> variacoes) => new(
         v.Id, v.LojaId, v.Modalidade.ToString(), v.ClienteId, v.VendedorId, v.CriadaEm, v.Entrada,
         Frequencia(v.Parcelas), v.PrevisaoAcerto is { } p ? Data(p) : null,
         v.Acerto is { } a
@@ -112,8 +123,7 @@ public static class Leitura
                 a.Itens.Select(i => new AcertoItemDto(i.ItemVendaId, i.QuantidadeVendida, i.QuantidadeBrinde)).ToList())
             : null,
         v.Situacao.ToString(),
-        v.Itens.Select(i => new ItemVendaDto(i.Id, i.LojaId, i.VendaId, i.ProdutoId,
-            nomesProdutos.GetValueOrDefault(i.ProdutoId, "Produto"), i.Quantidade, i.PrecoUnitario)).ToList(),
+        v.Itens.Select(i => Item(i, variacoes)).ToList(),
         v.Parcelas.OrderBy(x => x.Numero).Select(x => new ParcelaDto(
             x.Id, x.LojaId, x.VendaId, x.Numero, Data(x.Vencimento), x.Valor, x.ValorPago + x.ValorDescontado,
             x.Pagamentos.OrderBy(g => g.RecebidoEm).Select(g => new PagamentoDto(
@@ -137,26 +147,35 @@ public static class Leitura
             await db.SaveChangesAsync(ct);
 
         var categorias = await db.Categorias.AsNoTracking().ToDictionaryAsync(c => c.Id, c => c.Nome, ct);
-        var produtos = await db.Produtos.AsNoTracking().OrderBy(p => p.Nome).ToListAsync(ct);
+        var produtos = await db.Produtos.AsNoTracking().Include(p => p.Variacoes).OrderBy(p => p.Nome).ToListAsync(ct);
         var locais = await db.LocaisEstoque.AsNoTracking().ToListAsync(ct);
         var saldos = await db.MovimentosEstoque.AsNoTracking()
-            .GroupBy(m => new { m.ProdutoId, m.LocalId })
-            .Select(g => new { g.Key.ProdutoId, g.Key.LocalId, Saldo = g.Sum(m => m.Quantidade) })
+            .GroupBy(m => new { m.VariacaoId, m.LocalId })
+            .Select(g => new { g.Key.VariacaoId, g.Key.LocalId, Saldo = g.Sum(m => m.Quantidade) })
             .ToListAsync(ct);
 
-        int SaldoEm(Guid produtoId, Func<LocalEstoque, bool> filtro)
-        {
-            var ids = locais.Where(filtro).Select(l => l.Id).ToHashSet();
-            return saldos.Where(s => s.ProdutoId == produtoId && ids.Contains(s.LocalId)).Sum(s => s.Saldo);
-        }
+        var meuCarro = locais.Where(l => l.ResponsavelId == eu).Select(l => l.Id).ToHashSet();
+        var semAvariados = locais.Where(l => l.Tipo != TipoLocalEstoque.Avariados).Select(l => l.Id).ToHashSet();
+        var soAvariados = locais.Where(l => l.Tipo == TipoLocalEstoque.Avariados).Select(l => l.Id).ToHashSet();
+        var soDeposito = locais.Where(l => l.Tipo == TipoLocalEstoque.Deposito).Select(l => l.Id).ToHashSet();
+        int SaldoEm(Guid variacaoId, HashSet<Guid> ids) =>
+            saldos.Where(s => s.VariacaoId == variacaoId && ids.Contains(s.LocalId)).Sum(s => s.Saldo);
 
-        var produtosDto = produtos.Select(p => new ProdutoDto(
-            p.Id, p.LojaId, p.Nome, p.CategoriaId is { } c ? categorias.GetValueOrDefault(c, "Outros") : "Outros",
-            p.Preco, p.FotoUrl,
-            vendedor ? SaldoEm(p.Id, l => l.ResponsavelId == eu) : SaldoEm(p.Id, l => l.Tipo != TipoLocalEstoque.Avariados),
-            SaldoEm(p.Id, l => l.Tipo == TipoLocalEstoque.Avariados),
-            SaldoEm(p.Id, l => l.Tipo == TipoLocalEstoque.Deposito),
-            p.CadastradoPorId, p.Ativo)).ToList();
+        VariacaoDto Variacao(Variacao v) => new(
+            v.Id, v.Cor, v.Tamanho, v.Codigo, v.Preco, v.PrecoProprio, v.FotoUrl, v.Ativo,
+            SaldoEm(v.Id, vendedor ? meuCarro : semAvariados), SaldoEm(v.Id, soAvariados), SaldoEm(v.Id, soDeposito));
+
+        var produtosDto = produtos.Select(p =>
+        {
+            var variacoes = p.Variacoes
+                .OrderBy(v => v.Cor ?? "").ThenBy(v => v.Tamanho ?? "")
+                .Select(Variacao).ToList();
+            return new ProdutoDto(
+                p.Id, p.LojaId, p.Nome, p.CategoriaId is { } c ? categorias.GetValueOrDefault(c, "Outros") : "Outros",
+                p.Preco, p.FotoUrl,
+                variacoes.Sum(v => v.Estoque), variacoes.Sum(v => v.QuantidadeAvariada), variacoes.Sum(v => v.EstoqueDeposito),
+                p.CadastradoPorId, p.Ativo, variacoes);
+        }).ToList();
 
         // RN-16: o vendedor só vê os próprios clientes (e as vendas deles)
         var clientes = await db.Clientes.AsNoTracking()
@@ -164,7 +183,7 @@ public static class Leitura
         var idsClientes = clientes.Select(c => c.Id).ToHashSet();
         var vendas = await VendasCompletas(db).AsNoTracking()
             .Where(v => idsClientes.Contains(v.ClienteId)).OrderBy(v => v.CriadaEm).ToListAsync(ct);
-        var nomes = produtos.ToDictionary(p => p.Id, p => p.Nome);
+        var nomes = produtos.SelectMany(p => p.Variacoes).ToDictionary(v => v.Id);
 
         return new DadosLojaDto(
             Data(hoje), Loja(loja, assinatura, plano, hoje),

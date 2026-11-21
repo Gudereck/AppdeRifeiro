@@ -25,8 +25,8 @@ public class ConsignadoTests
     {
         // Deixou 2 panelas (R$ 80) e 5 toalhas (R$ 20)
         var venda = _c.Consignar();
-        var panela = venda.Itens.Single(i => i.ProdutoId == _c.Panela.Id);
-        var toalha = venda.Itens.Single(i => i.ProdutoId == _c.Toalha.Id);
+        var panela = venda.Itens.Single(i => i.VariacaoId == _c.Panela.Padrao!.Id);
+        var toalha = venda.Itens.Single(i => i.VariacaoId == _c.Toalha.Padrao!.Id);
 
         var acerto = venda.Acertar(Guid.NewGuid(), Cenario.Agora.AddDays(15), _c.Vendedor.Id,
             [new ResultadoItemAcerto(panela, 1), new ResultadoItemAcerto(toalha, 3, QuantidadeBrinde: 1)], desconto: 10m);
@@ -69,15 +69,15 @@ public class ConsignadoTests
     [Fact]
     public void Estoque_sai_na_entrega_e_volta_o_que_foi_devolvido()
     {
-        var movimentos = new List<MovimentoEstoque> { MovimentoEstoque.Entrada(_c.Toalha, _c.Carro, 10, _c.Vendedor.Id) };
+        var movimentos = new List<MovimentoEstoque> { MovimentoEstoque.Entrada(_c.Toalha.Padrao!, _c.Carro, 10, _c.Vendedor.Id) };
         var venda = _c.Consignar(new ItemNovo(_c.Toalha, 5));
         movimentos.AddRange(venda.GerarSaidasDeEstoque(_c.Carro));
-        Assert.Equal(5, Estoque.Saldo(movimentos, _c.Toalha.Id, _c.Carro.Id));
+        Assert.Equal(5, Estoque.Saldo(movimentos, _c.Toalha.Padrao!.Id, _c.Carro.Id));
 
         var acerto = venda.Acertar(Guid.NewGuid(), Cenario.Agora, _c.Vendedor.Id, [new ResultadoItemAcerto(venda.Itens[0], 2, 1)]);
         movimentos.AddRange(acerto.GerarRetornos(_c.Carro));
 
-        Assert.Equal(7, Estoque.Saldo(movimentos, _c.Toalha.Id, _c.Carro.Id)); // voltaram 2 (5 − 2 vendidas − 1 brinde)
+        Assert.Equal(7, Estoque.Saldo(movimentos, _c.Toalha.Padrao!.Id, _c.Carro.Id)); // voltaram 2 (5 − 2 vendidas − 1 brinde)
     }
 
     [Fact]

@@ -15,7 +15,8 @@ import {
   UserPlus,
   X,
 } from 'lucide-react';
-import { Cliente, FrequenciaParcelas, Loja, ModalidadeVenda, Produto, Usuario } from '../types/domain';
+import { Cliente, FrequenciaParcelas, Loja, ModalidadeVenda, Produto, Usuario, Variacao } from '../types/domain';
+import { descreverVariacao, faixaDePreco, nomeComVariacao, nomeDoItem, temOpcoes, variacoesAtivas } from '../services/variacoes';
 import {
   calcularParcelas,
   formatarDataCurta,
@@ -43,7 +44,8 @@ export interface ClienteNovo {
 export interface PedidoVenda {
   modalidade: ModalidadeVenda;
   clienteId: string;
-  itens: { produto: Produto; quantidade: number }[];
+  /** Cada item é uma cor/tamanho (a variação) do produto. */
+  itens: { produto: Produto; variacao: Variacao; quantidade: number }[];
   /** Crediário */
   entrada: number;
   frequencia: FrequenciaParcelas;
@@ -118,10 +120,12 @@ export const NovaVenda: React.FC<NovaVendaProps> = ({
   const consignado = modalidade === 'Consignado';
 
   const cliente = clientes.find((c) => c.id === clienteId) ?? null;
-  const itens = produtos
-    .filter((p) => (carrinho[p.id] ?? 0) > 0)
-    .map((produto) => ({ produto, quantidade: carrinho[produto.id] }));
-  const total = Math.round(itens.reduce((s, i) => s + i.produto.preco * i.quantidade, 0) * 100) / 100;
+  const itens = produtos.flatMap((produto) =>
+    produto.variacoes
+      .filter((v) => (carrinho[v.id] ?? 0) > 0)
+      .map((variacao) => ({ produto, variacao, quantidade: carrinho[variacao.id] })),
+  );
+  const total = Math.round(itens.reduce((s, i) => s + i.variacao.preco * i.quantidade, 0) * 100) / 100;
   const qtdItens = itens.reduce((s, i) => s + i.quantidade, 0);
   const entrada = paraNumero(entradaTexto);
   const parcelado = Math.round((total - (isNaN(entrada) ? 0 : entrada)) * 100) / 100;
@@ -275,13 +279,14 @@ export const NovaVenda: React.FC<NovaVendaProps> = ({
                   </button>
                 </div>
                 <ul className="mt-2 divide-y divide-slate-100">
-                  {itens.map(({ produto, quantidade }) => (
-                    <li key={produto.id} className="flex items-baseline justify-between gap-3 py-2 text-sm">
+                  {itens.map(({ produto, variacao, quantidade }) => (
+                    <li key={variacao.id} className="flex items-baseline justify-between gap-3 py-2 text-sm">
                       <span className="min-w-0 text-slate-700">
-                        <span className="font-semibold tabular-nums text-slate-900">{quantidade}×</span> {produto.nome}
+                        <span className="font-semibold tabular-nums text-slate-900">{quantidade}×</span>{" "}
+                        {nomeComVariacao(produto.nome, descreverVariacao(variacao))}
                       </span>
                       <span className="shrink-0 font-semibold tabular-nums text-slate-900">
-                        {formatarMoeda(produto.preco * quantidade)}
+                        {formatarMoeda(variacao.preco * quantidade)}
                       </span>
                     </li>
                   ))}
@@ -752,22 +757,73 @@ function FormClienteNovo(props: { nomeInicial: string; onCancelar: () => void; o
   );
 }
 
-function PassoProdutos(props: { produtos: Produto[]; carrinho: Record<string, number>; onMudar: (id: string, delta: number) => void }) {
+/** Botões de menos/quantidade/mais. Com quantidade zero, vira o botão "Adicionar". */
+function Quantidade(props: { qtd: number; rotulo: string; onMudar: (delta: number) => void; pequeno?: boolean }) {
+  if (props.qtd === 0) {
+    return (
+      <button
+        type="button"
+        onClick={() => props.onMudar(1)}
+        className={`btn-tactile inline-flex shrink-0 items-center gap-1 rounded-xl bg-emerald-600 font-semibold text-white hover:bg-emerald-700 ${
+          props.pequeno ? 'h-8 px-2.5 text-xs' : 'h-9 px-3 text-sm'
+        }`}
+        aria-label={`Adicionar ${props.rotulo}`}
+      >
+        <Plus className="h-4 w-4" /> Adicionar
+      </button>
+    );
+  }
+  return (
+    <div className="flex shrink-0 items-center gap-1 rounded-xl bg-slate-100 p-1">
+      <button
+        type="button"
+        onClick={() => props.onMudar(-1)}
+        className="btn-tactile flex h-8 w-8 items-center justify-center rounded-lg bg-white text-slate-700 shadow-sm"
+        aria-label={`Tirar um ${props.rotulo}`}
+      >
+        <Minus className="h-4 w-4" />
+      </button>
+      <span className="w-7 text-center font-bold tabular-nums" aria-live="polite">
+        {props.qtd}
+      </span>
+      <button
+        type="button"
+        onClick={() => props.onMudar(1)}
+        className="btn-tactile flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-600 text-white"
+        aria-label={`Mais um ${props.rotulo}`}
+      >
+        <Plus className="h-4 w-4" />
+      </button>
+    </div>
+  );
+}
+
+const textoEstoque = (estoque: number, qtd: number) =>
+  estoque <= 0 ? 'Sem estoque' : qtd > estoque ? `Só ${estoque} no estoque` : `${estoque} no estoque`;
+
+/** O carrinho é por variação (cor/tamanho): a chave é o id da variação. */
+function PassoProdutos(props: { produtos: Produto[]; carrinho: Record<string, number>; onMudar: (variacaoId: string, delta: number) => void }) {
   const [busca, setBusca] = useState('');
   const [categoria, setCategoria] = useState<string | null>(null);
-  const ativos = props.produtos.filter((p) => p.ativo); // RN-13
+  const [aberto, setAberto] = useState<string | null>(null);
+  const ativos = props.produtos.filter((p) => variacoesAtivas(p).length > 0); // RN-13
   const categorias = [...new Set(ativos.map((p) => p.categoria))].sort();
   const termo = busca.trim().toLowerCase();
+  const casa = (p: Produto) =>
+    !termo ||
+    p.nome.toLowerCase().includes(termo) ||
+    p.categoria.toLowerCase().includes(termo) ||
+    p.variacoes.some((v) => descreverVariacao(v).toLowerCase().includes(termo) || v.codigo?.toLowerCase() === termo);
   const lista = ativos
     .filter((p) => !categoria || p.categoria === categoria)
-    .filter((p) => !termo || p.nome.toLowerCase().includes(termo) || p.categoria.toLowerCase().includes(termo))
+    .filter(casa)
     .sort((a, b) => Number(b.estoque > 0) - Number(a.estoque > 0) || a.nome.localeCompare(b.nome));
 
   return (
     <div className="animate-tela space-y-3">
       <div className="relative">
         <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-        <input type="search" value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar produto" className="campo pl-10" />
+        <input type="search" value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar produto, cor ou código" className="campo pl-10" />
       </div>
       <div className="sem-barra -mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0">
         <button type="button" onClick={() => setCategoria(null)} className={`chip ${categoria === null ? 'chip-ativo' : 'chip-inativo'}`}>
@@ -782,58 +838,81 @@ function PassoProdutos(props: { produtos: Produto[]; carrinho: Record<string, nu
 
       <ul className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
         {lista.map((p) => {
-          const qtd = props.carrinho[p.id] ?? 0;
-          const semEstoque = p.estoque <= 0;
-          const passou = qtd > 0 && qtd > p.estoque;
+          const opcoes = variacoesAtivas(p);
+          const comOpcoes = temOpcoes(p);
+          const unica = opcoes[0];
+          const noCarrinho = opcoes.reduce((s, v) => s + (props.carrinho[v.id] ?? 0), 0);
+          const [menor, maior] = faixaDePreco(p);
+          const expandido = comOpcoes && (aberto === p.id || noCarrinho > 0);
+          const comEstoque = opcoes.filter((v) => v.estoque > 0).length;
           return (
-            <li key={p.id} className={`card flex gap-3 p-3 ${qtd > 0 ? 'ring-2 ring-emerald-600' : ''}`}>
-              <div className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-slate-100 text-slate-400">
-                {p.fotoUrl ? <img src={p.fotoUrl} alt="" className="h-full w-full object-cover" /> : <ImageOff className="h-5 w-5" />}
-              </div>
-              <div className="flex min-w-0 flex-1 flex-col">
-                <p className="text-xs font-medium text-slate-500">{p.categoria}</p>
-                <p className="line-clamp-2 text-sm font-semibold leading-snug text-slate-900">{p.nome}</p>
-                <div className="mt-auto flex items-end justify-between gap-2 pt-2">
-                  <div>
-                    <p className="font-bold tabular-nums text-slate-900">{formatarMoeda(p.preco)}</p>
-                    <p className={`text-xs font-medium tabular-nums ${semEstoque || passou ? 'text-red-700' : 'text-slate-500'}`}>
-                      {semEstoque ? 'Sem estoque' : passou ? `Só ${p.estoque} no estoque` : `${p.estoque} no estoque`}
-                    </p>
-                  </div>
-                  {qtd === 0 ? (
-                    <button
-                      type="button"
-                      onClick={() => props.onMudar(p.id, 1)}
-                      className="btn-tactile inline-flex h-9 items-center gap-1 rounded-xl bg-emerald-600 px-3 text-sm font-semibold text-white hover:bg-emerald-700"
-                      aria-label={`Adicionar ${p.nome}`}
-                    >
-                      <Plus className="h-4 w-4" /> Adicionar
-                    </button>
-                  ) : (
-                    <div className="flex items-center gap-1 rounded-xl bg-slate-100 p-1">
-                      <button
-                        type="button"
-                        onClick={() => props.onMudar(p.id, -1)}
-                        className="btn-tactile flex h-8 w-8 items-center justify-center rounded-lg bg-white text-slate-700 shadow-sm"
-                        aria-label={`Tirar um ${p.nome}`}
-                      >
-                        <Minus className="h-4 w-4" />
-                      </button>
-                      <span className="w-7 text-center font-bold tabular-nums" aria-live="polite">
-                        {qtd}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => props.onMudar(p.id, 1)}
-                        className="btn-tactile flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-600 text-white"
-                        aria-label={`Mais um ${p.nome}`}
-                      >
-                        <Plus className="h-4 w-4" />
-                      </button>
+            <li key={p.id} className={`card p-3 ${noCarrinho > 0 ? 'ring-2 ring-emerald-600' : ''} ${expandido ? 'sm:col-span-2' : ''}`}>
+              <div className="flex gap-3">
+                <div className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-slate-100 text-slate-400">
+                  {p.fotoUrl ? <img src={p.fotoUrl} alt="" className="h-full w-full object-cover" /> : <ImageOff className="h-5 w-5" />}
+                </div>
+                <div className="flex min-w-0 flex-1 flex-col">
+                  <p className="text-xs font-medium text-slate-500">{p.categoria}</p>
+                  <p className="line-clamp-2 text-sm font-semibold leading-snug text-slate-900">{p.nome}</p>
+                  <div className="mt-auto flex items-end justify-between gap-2 pt-2">
+                    <div>
+                      <p className="font-bold tabular-nums text-slate-900">
+                        {menor === maior ? formatarMoeda(menor) : `${formatarMoeda(menor)} a ${formatarMoeda(maior)}`}
+                      </p>
+                      {comOpcoes ? (
+                        <p className={`text-xs font-medium ${comEstoque === 0 ? 'text-red-700' : 'text-slate-500'}`}>
+                          {plural(opcoes.length, 'opção', 'opções')}
+                          {comEstoque === 0 ? ' · sem estoque' : comEstoque < opcoes.length ? ` · ${comEstoque} com estoque` : ''}
+                        </p>
+                      ) : (
+                        <p className={`text-xs font-medium tabular-nums ${unica.estoque <= 0 || noCarrinho > unica.estoque ? 'text-red-700' : 'text-slate-500'}`}>
+                          {textoEstoque(unica.estoque, noCarrinho)}
+                        </p>
+                      )}
                     </div>
-                  )}
+                    {comOpcoes ? (
+                      noCarrinho > 0 ? (
+                        <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold tabular-nums text-emerald-800">
+                          {noCarrinho} no carrinho
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setAberto(expandido ? null : p.id)}
+                          aria-expanded={expandido}
+                          className="btn-tactile inline-flex h-9 shrink-0 items-center gap-1 rounded-xl bg-slate-900 px-3 text-sm font-semibold text-white hover:bg-slate-800"
+                        >
+                          {expandido ? 'Fechar' : 'Escolher'}
+                        </button>
+                      )
+                    ) : (
+                      <Quantidade qtd={noCarrinho} rotulo={p.nome} onMudar={(d) => props.onMudar(unica.id, d)} />
+                    )}
+                  </div>
                 </div>
               </div>
+
+              {expandido && (
+                <ul className="mt-3 divide-y divide-slate-100 rounded-xl bg-slate-50 px-3">
+                  {opcoes.map((v) => {
+                    const qtd = props.carrinho[v.id] ?? 0;
+                    const nome = descreverVariacao(v);
+                    const alerta = v.estoque <= 0 || qtd > v.estoque;
+                    return (
+                      <li key={v.id} className="flex items-center gap-3 py-2">
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-sm font-semibold text-slate-900">{nome}</p>
+                          <p className="text-xs tabular-nums text-slate-500">
+                            {v.preco !== menor || menor !== maior ? `${formatarMoeda(v.preco)} · ` : ''}
+                            <span className={alerta ? 'font-medium text-red-700' : ''}>{textoEstoque(v.estoque, qtd)}</span>
+                          </p>
+                        </div>
+                        <Quantidade qtd={qtd} rotulo={`${p.nome} ${nome}`} pequeno onMudar={(d) => props.onMudar(v.id, d)} />
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
             </li>
           );
         })}
@@ -848,7 +927,7 @@ function VendaPronta(props: { venda: Venda; cliente: Cliente; vendedor: Usuario;
   const total = venda.itens.reduce((s, i) => s + i.precoUnitario * i.quantidade, 0);
   const consignado = venda.modalidade === 'Consignado';
   const saudacao = `Olá, ${cliente.nome.split(' ')[0]}! Aqui é ${props.vendedor.nome.split(' ')[0]}, da ${props.loja.nome}.`;
-  const itensTexto = venda.itens.map((i) => `• ${i.quantidade}x ${i.nomeProduto} — ${formatarMoeda(i.precoUnitario * i.quantidade)}`);
+  const itensTexto = venda.itens.map((i) => `• ${i.quantidade}x ${nomeDoItem(i)} — ${formatarMoeda(i.precoUnitario * i.quantidade)}`);
   const texto = (
     consignado
       ? [
@@ -894,7 +973,7 @@ function VendaPronta(props: { venda: Venda; cliente: Cliente; vendedor: Usuario;
           {venda.itens.map((i) => (
             <li key={i.id} className="flex justify-between gap-3 px-4 py-2.5 tabular-nums">
               <span className="text-slate-700">
-                <span className="font-semibold text-slate-900">{i.quantidade}×</span> {i.nomeProduto}
+                <span className="font-semibold text-slate-900">{i.quantidade}×</span> {nomeDoItem(i)}
               </span>
               <span className="shrink-0 font-semibold text-slate-900">{formatarMoeda(i.precoUnitario * i.quantidade)}</span>
             </li>

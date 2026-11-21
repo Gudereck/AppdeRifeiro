@@ -28,6 +28,7 @@ import {
   parcelaEstaAtrasada,
   valorDosItens,
 } from '../services/calculadoraParcelas';
+import { descreverVariacao, nomeDoItem, temOpcoes, variacoesAtivas } from '../services/variacoes';
 import { cobrancasDoDia, CobrancaDoCliente, linkGoogleMaps, montarRota } from '../services/rota';
 import { dataPorExtenso, plural, quandoRelativo } from '../services/datas';
 import { MapaRota } from './MapaRota';
@@ -628,7 +629,7 @@ function AbaVendas(props: { vendas: Venda[]; clientes: Cliente[]; hoje: string; 
               <div className="min-w-0 flex-1">
                 <p className="truncate font-semibold text-slate-900">{cliente?.nome ?? 'Cliente'}</p>
                 <p className="truncate text-sm text-slate-600">
-                  {v.itens.map((i) => `${i.quantidade}× ${i.nomeProduto}`).join(', ')}
+                  {v.itens.map((i) => `${i.quantidade}× ${nomeDoItem(i)}`).join(', ')}
                 </p>
                 <p className="text-xs text-slate-500 tabular-nums">
                   {ehHoje ? 'Hoje' : formatarDataCurta(v.criadaEm)} · {condicao}
@@ -696,6 +697,22 @@ function AbaEstoque({ produtos }: { produtos: Produto[] }) {
                 <p className="mt-0.5 text-xs text-slate-500 tabular-nums">
                   {p.estoqueDeposito > 0 ? `${p.estoqueDeposito} no depósito da loja` : 'Sem estoque no depósito'}
                 </p>
+              )}
+              {/* Cor/tamanho: quanto de cada um está com o vendedor */}
+              {temOpcoes(p) && (
+                <ul className="mt-2 flex flex-wrap gap-1.5">
+                  {variacoesAtivas(p).map((v) => (
+                    <li
+                      key={v.id}
+                      className={`rounded-full px-2 py-0.5 text-xs font-medium tabular-nums ${
+                        v.estoque > 0 ? 'bg-emerald-50 text-emerald-800' : 'bg-slate-100 text-slate-500'
+                      }`}
+                      title={v.estoqueDeposito !== undefined ? `${v.estoqueDeposito} no depósito` : undefined}
+                    >
+                      {descreverVariacao(v)}: {v.estoque}
+                    </li>
+                  ))}
+                </ul>
               )}
             </div>
           </li>

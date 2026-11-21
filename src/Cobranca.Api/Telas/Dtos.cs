@@ -15,16 +15,25 @@ public record UsuarioDto(
 /// <summary>
 /// Estoque: para o vendedor, o que está com ele (o carro); para o dono, o total da loja.
 /// EstoqueDeposito: o que está no depósito (o vendedor vê para saber o que pode pedir).
+/// No produto, os três números são a soma das variações.
 /// </summary>
 public record ProdutoDto(
     Guid Id, Guid LojaId, string Nome, string Categoria, decimal Preco, string? FotoUrl,
-    int Estoque, int QuantidadeAvariada, int EstoqueDeposito, Guid CadastradoPorId, bool Ativo);
+    int Estoque, int QuantidadeAvariada, int EstoqueDeposito, Guid CadastradoPorId, bool Ativo,
+    List<VariacaoDto> Variacoes);
+
+/// <summary>Cor/tamanho. Cor e Tamanho vazios = variação padrão (produto sem opções). Preco já é o que vale (próprio ou do produto).</summary>
+public record VariacaoDto(
+    Guid Id, string? Cor, string? Tamanho, string? Codigo, decimal Preco, decimal? PrecoProprio, string? FotoUrl, bool Ativo,
+    int Estoque, int QuantidadeAvariada, int EstoqueDeposito);
 
 public record ClienteDto(
     Guid Id, Guid LojaId, Guid VendedorId, string Nome, string Telefone, string Endereco,
     string Bairro, string? Referencia, double? Latitude, double? Longitude);
 
-public record ItemVendaDto(Guid Id, Guid LojaId, Guid VendaId, Guid ProdutoId, string NomeProduto, int Quantidade, decimal PrecoUnitario);
+/// <summary>Variacao: "Azul · Queen", ou vazio quando o produto não tem cor/tamanho.</summary>
+public record ItemVendaDto(Guid Id, Guid LojaId, Guid VendaId, Guid ProdutoId, Guid VariacaoId, string NomeProduto, string? Variacao,
+    int Quantidade, decimal PrecoUnitario);
 
 public record PagamentoDto(Guid Id, Guid LojaId, Guid ParcelaId, decimal Valor, string Forma, DateTime RecebidoEm, Guid RecebidoPorId, string? FotoReciboUrl);
 
@@ -50,7 +59,8 @@ public record ClienteNovoReq(
     string Nome, string Telefone, string Logradouro, string Numero, string? Complemento, string Bairro,
     string? Referencia, double? Latitude, double? Longitude, Guid? Id);
 
-public record ItemReq(Guid ProdutoId, int Quantidade);
+/// <summary>Informe a variação. Só o produto vale para produto sem cor/tamanho (usa a variação padrão).</summary>
+public record ItemReq(Guid? VariacaoId, Guid? ProdutoId, int Quantidade);
 
 public record VendaNovaReq(
     Guid? Id, string Modalidade, Guid ClienteId, List<ItemReq> Itens,
@@ -60,7 +70,10 @@ public record AcertoReq(Guid? Id, List<AcertoItemDto> Itens, decimal Desconto, i
 
 public record PagamentoReq(Guid? Id, decimal Valor, string Forma, string? FotoReciboUrl);
 
-public record ProdutoNovoReq(string Nome, string Categoria, decimal Preco, int Estoque, string? FotoUrl);
+/// <summary>Sem Variacoes, o produto fica só com a padrão e Estoque entra nela. Com Variacoes, cada uma traz o próprio estoque.</summary>
+public record ProdutoNovoReq(string Nome, string Categoria, decimal Preco, int Estoque, string? FotoUrl, List<VariacaoReq>? Variacoes = null);
+/// <summary>Preco vazio = preço do produto. Estoque só vale na criação (entra no depósito).</summary>
+public record VariacaoReq(string? Cor, string? Tamanho, string? Codigo, decimal? Preco, string? FotoUrl, int Estoque = 0);
 public record PrecoReq(decimal Preco);
 public record FotoReq(string? FotoUrl);
 public record EstoqueReq(int Diferenca);

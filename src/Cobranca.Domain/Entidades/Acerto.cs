@@ -58,7 +58,7 @@ public class Acerto : EntidadeDaLoja
     {
         ExigirMesmaLoja(LojaId, destino, "RN-02");
         return _itens.Where(i => i.QuantidadeDevolvida > 0)
-            .Select(i => MovimentoEstoque.Criar(LojaId, i.Item.ProdutoId, destino.Id, TipoMovimentoEstoque.RetornoAcerto,
+            .Select(i => MovimentoEstoque.Criar(LojaId, i.Item.VariacaoId, destino.Id, TipoMovimentoEstoque.RetornoAcerto,
                 i.QuantidadeDevolvida, RealizadoPorId, acertoId: Id))
             .ToList();
     }

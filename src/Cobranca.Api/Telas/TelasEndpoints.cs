@@ -37,8 +37,22 @@ public static class TelasEndpoints
             AlterarProduto(db, id, p => p.AlterarFoto(r.FotoUrl), ct));
         dono.MapPut("/produtos/{id:guid}/ativo", (Guid id, AtivoReq r, CobrancaDbContext db, CancellationToken ct) =>
             AlterarProduto(db, id, p => { if (r.Ativo) p.Reativar(); else p.Desativar(); }, ct));
-        dono.MapPost("/produtos/{id:guid}/estoque", AjustarEstoque);
-        dono.MapPost("/produtos/{id:guid}/avaria", RegistrarAvaria);
+        // Estoque e avaria no produto valem para a variação padrão (produto sem cor/tamanho)
+        dono.MapPost("/produtos/{id:guid}/estoque", (Guid id, EstoqueReq r, CobrancaDbContext db, ClaimsPrincipal quem, CancellationToken ct) =>
+            ComPadrao(db, id, v => AjustarEstoque(v, r, db, quem, ct), ct));
+        dono.MapPost("/produtos/{id:guid}/avaria", (Guid id, CobrancaDbContext db, ClaimsPrincipal quem, CancellationToken ct) =>
+            ComPadrao(db, id, v => RegistrarAvaria(v, db, quem, ct), ct));
+
+        // Cores e tamanhos
+        dono.MapPost("/produtos/{id:guid}/variacoes", AdicionarVariacao);
+        dono.MapPut("/variacoes/{id:guid}", (Guid id, VariacaoReq r, CobrancaDbContext db, CancellationToken ct) =>
+            AlterarVariacao(db, id, v => v.Alterar(r.Cor, r.Tamanho, r.Codigo, r.Preco, r.FotoUrl), ct));
+        dono.MapPut("/variacoes/{id:guid}/ativo", (Guid id, AtivoReq r, CobrancaDbContext db, CancellationToken ct) =>
+            AlterarVariacao(db, id, v => { if (r.Ativo) v.Reativar(); else v.Desativar(); }, ct));
+        dono.MapPost("/variacoes/{id:guid}/estoque", (Guid id, EstoqueReq r, CobrancaDbContext db, ClaimsPrincipal quem, CancellationToken ct) =>
+            ComVariacao(db, id, v => AjustarEstoque(v, r, db, quem, ct), ct));
+        dono.MapPost("/variacoes/{id:guid}/avaria", (Guid id, CobrancaDbContext db, ClaimsPrincipal quem, CancellationToken ct) =>
+            ComVariacao(db, id, v => RegistrarAvaria(v, db, quem, ct), ct));
         dono.MapPut("/usuarios/{id:guid}/ativo", AtivarUsuario);
         dono.MapPut("/loja", ConfigurarLoja);
 
@@ -108,8 +122,7 @@ public static class TelasEndpoints
     private static async Task<VendaDto> VendaDto(CobrancaDbContext db, Guid id, CancellationToken ct)
     {
         var venda = await Leitura.VendasCompletas(db).AsNoTracking().FirstAsync(v => v.Id == id, ct);
-        var nomes = await db.Produtos.AsNoTracking().ToDictionaryAsync(p => p.Id, p => p.Nome, ct);
-        return Leitura.Venda(venda, nomes);
+        return Leitura.Venda(venda, await Leitura.VariacoesPorId(db, ct));
     }
 
     // ------------------------------------------------------------ Vendedor e dono
@@ -137,10 +150,16 @@ public static class TelasEndpoints
         if (quem.EhVendedor() && cliente.VendedorId != eu) return Proibido("Este cliente é de outro vendedor.");
         if (r.Id is { } id && await db.Vendas.AnyAsync(v => v.Id == id, ct)) return Results.Ok(await VendaDto(db, id, ct)); // RN-42: repetição
 
-        var ids = r.Itens.Select(i => i.ProdutoId).Distinct().ToList();
-        var produtos = await db.Produtos.Where(p => ids.Contains(p.Id)).ToDictionaryAsync(p => p.Id, ct);
-        if (produtos.Count != ids.Count) return NaoEncontrado("Produto");
-        var itens = r.Itens.Select(i => new ItemNovo(produtos[i.ProdutoId], i.Quantidade)).ToList();
+        // Cada item aponta para a cor/tamanho; só o produto vale quando ele não tem opções (usa a padrão)
+        var idsVariacao = r.Itens.Where(i => i.VariacaoId is not null).Select(i => i.VariacaoId!.Value).Distinct().ToList();
+        var idsProduto = r.Itens.Where(i => i.VariacaoId is null && i.ProdutoId is not null).Select(i => i.ProdutoId!.Value).Distinct().ToList();
+        if (r.Itens.Any(i => i.VariacaoId is null && i.ProdutoId is null)) return NaoEncontrado("Produto");
+        var variacoes = await db.Variacoes.Include(v => v.Produto).Where(v => idsVariacao.Contains(v.Id)).ToDictionaryAsync(v => v.Id, ct);
+        var produtos = await db.Produtos.Include(p => p.Variacoes).Where(p => idsProduto.Contains(p.Id)).ToDictionaryAsync(p => p.Id, ct);
+        if (variacoes.Count != idsVariacao.Count || produtos.Count != idsProduto.Count) return NaoEncontrado("Produto");
+        var itens = r.Itens.Select(i => i.VariacaoId is { } vid
+            ? new ItemNovo(variacoes[vid], i.Quantidade)
+            : new ItemNovo(produtos[i.ProdutoId!.Value], i.Quantidade)).ToList();
 
         var situacao = await SituacaoDaLoja(db, cliente.LojaId, ct);
         var agora = DateTime.UtcNow;
@@ -206,45 +225,91 @@ public static class TelasEndpoints
         }
         var produto = new Produto(eu.LojaId, r.Nome, r.Preco, eu.Id, categoria.Id, r.FotoUrl);
         db.Produtos.Add(produto);
-        if (r.Estoque > 0) db.MovimentosEstoque.Add(MovimentoEstoque.Entrada(produto, await Deposito(db, ct), r.Estoque, eu.Id));
+        var deposito = await Deposito(db, ct);
+        if (r.Variacoes is { Count: > 0 })
+        {
+            foreach (var vr in r.Variacoes)
+            {
+                var v = produto.AdicionarVariacao(vr.Cor, vr.Tamanho, vr.Codigo, vr.Preco, vr.FotoUrl);
+                if (vr.Estoque > 0) db.MovimentosEstoque.Add(MovimentoEstoque.Entrada(v, deposito, vr.Estoque, eu.Id));
+            }
+        }
+        else if (r.Estoque > 0)
+        {
+            db.MovimentosEstoque.Add(MovimentoEstoque.Entrada(produto.Padrao!, deposito, r.Estoque, eu.Id));
+        }
         await db.SaveChangesAsync(ct);
         return Results.Ok(new { produto.Id });
     }
 
     private static async Task<IResult> AlterarProduto(CobrancaDbContext db, Guid id, Action<Produto> mudar, CancellationToken ct)
     {
-        var produto = await db.Produtos.FirstOrDefaultAsync(p => p.Id == id, ct);
+        var produto = await db.Produtos.Include(p => p.Variacoes).FirstOrDefaultAsync(p => p.Id == id, ct);
         if (produto is null) return NaoEncontrado("Produto");
         mudar(produto);
         await db.SaveChangesAsync(ct);
         return Results.NoContent();
     }
 
-    /// <summary>Entrada (positivo) ou correção (negativo) no depósito.</summary>
-    private static async Task<IResult> AjustarEstoque(Guid id, EstoqueReq r, CobrancaDbContext db, ClaimsPrincipal quem, CancellationToken ct)
+    /// <summary>Nova cor/tamanho. Se o produto só tinha a padrão, ela vira esta (o estoque dela continua valendo).</summary>
+    private static async Task<IResult> AdicionarVariacao(Guid id, VariacaoReq r, CobrancaDbContext db, ClaimsPrincipal quem, CancellationToken ct)
     {
-        var produto = await db.Produtos.FirstOrDefaultAsync(p => p.Id == id, ct);
+        var produto = await db.Produtos.Include(p => p.Variacoes).FirstOrDefaultAsync(p => p.Id == id, ct);
         if (produto is null) return NaoEncontrado("Produto");
+        var antes = produto.Variacoes.Count;
+        var v = produto.AdicionarVariacao(r.Cor, r.Tamanho, r.Codigo, r.Preco, r.FotoUrl);
+        if (produto.Variacoes.Count > antes) db.Variacoes.Add(v);
+        if (r.Estoque > 0) db.MovimentosEstoque.Add(MovimentoEstoque.Entrada(v, await Deposito(db, ct), r.Estoque, quem.UsuarioId()));
+        await db.SaveChangesAsync(ct);
+        return Results.Ok(new { v.Id });
+    }
+
+    private static async Task<IResult> AlterarVariacao(CobrancaDbContext db, Guid id, Action<Variacao> mudar, CancellationToken ct)
+    {
+        // As irmãs vêm junto para conferir se a cor/tamanho não se repete
+        var variacao = await db.Variacoes.Include(v => v.Produto).ThenInclude(p => p.Variacoes).FirstOrDefaultAsync(v => v.Id == id, ct);
+        if (variacao is null) return NaoEncontrado("Variação");
+        mudar(variacao);
+        await db.SaveChangesAsync(ct);
+        return Results.NoContent();
+    }
+
+    private static async Task<IResult> ComVariacao(CobrancaDbContext db, Guid id, Func<Variacao, Task<IResult>> acao, CancellationToken ct)
+    {
+        var variacao = await db.Variacoes.Include(v => v.Produto).FirstOrDefaultAsync(v => v.Id == id, ct);
+        return variacao is null ? NaoEncontrado("Variação") : await acao(variacao);
+    }
+
+    private static async Task<IResult> ComPadrao(CobrancaDbContext db, Guid produtoId, Func<Variacao, Task<IResult>> acao, CancellationToken ct)
+    {
+        var produto = await db.Produtos.Include(p => p.Variacoes).FirstOrDefaultAsync(p => p.Id == produtoId, ct);
+        if (produto is null) return NaoEncontrado("Produto");
+        return produto.Padrao is { } padrao
+            ? await acao(padrao)
+            : Results.Problem(detail: "Este produto tem cores/tamanhos: escolha qual.", statusCode: 400);
+    }
+
+    /// <summary>Entrada (positivo) ou correção (negativo) no depósito.</summary>
+    private static async Task<IResult> AjustarEstoque(Variacao variacao, EstoqueReq r, CobrancaDbContext db, ClaimsPrincipal quem, CancellationToken ct)
+    {
         var deposito = await Deposito(db, ct);
         db.MovimentosEstoque.Add(r.Diferenca > 0
-            ? MovimentoEstoque.Entrada(produto, deposito, r.Diferenca, quem.UsuarioId())
-            : MovimentoEstoque.Ajuste(produto, deposito, r.Diferenca, quem.UsuarioId()));
+            ? MovimentoEstoque.Entrada(variacao, deposito, r.Diferenca, quem.UsuarioId())
+            : MovimentoEstoque.Ajuste(variacao, deposito, r.Diferenca, quem.UsuarioId()));
         await db.SaveChangesAsync(ct);
         return Results.NoContent();
     }
 
     /// <summary>RN-48: uma unidade do depósito vai para os avariados.</summary>
-    private static async Task<IResult> RegistrarAvaria(Guid id, CobrancaDbContext db, ClaimsPrincipal quem, CancellationToken ct)
+    private static async Task<IResult> RegistrarAvaria(Variacao variacao, CobrancaDbContext db, ClaimsPrincipal quem, CancellationToken ct)
     {
-        var produto = await db.Produtos.FirstOrDefaultAsync(p => p.Id == id, ct);
-        if (produto is null) return NaoEncontrado("Produto");
         var avariados = await db.LocaisEstoque.FirstOrDefaultAsync(l => l.Tipo == TipoLocalEstoque.Avariados, ct);
         if (avariados is null)
         {
-            avariados = LocalEstoque.Avariados(produto.LojaId);
+            avariados = LocalEstoque.Avariados(variacao.LojaId);
             db.LocaisEstoque.Add(avariados);
         }
-        var (saida, entrada) = MovimentoEstoque.Avaria(produto, await Deposito(db, ct), avariados, 1, quem.UsuarioId());
+        var (saida, entrada) = MovimentoEstoque.Avaria(variacao, await Deposito(db, ct), avariados, 1, quem.UsuarioId());
         db.MovimentosEstoque.AddRange(saida, entrada);
         await db.SaveChangesAsync(ct);
         return Results.NoContent();

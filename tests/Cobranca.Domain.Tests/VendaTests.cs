@@ -25,7 +25,7 @@ public class VendaTests
         var venda = _c.Vender();
         _c.Panela.AlterarPreco(120m);
 
-        Assert.Equal(80m, venda.Itens.First(i => i.ProdutoId == _c.Panela.Id).PrecoUnitario);
+        Assert.Equal(80m, venda.Itens.First(i => i.VariacaoId == _c.Panela.Padrao!.Id).PrecoUnitario);
         Assert.Equal(100m, venda.Total);
     }
 
@@ -85,13 +85,13 @@ public class VendaTests
     [Fact]
     public void RN11_RN12_venda_gera_saida_e_estoque_pode_ficar_negativo()
     {
-        var movimentos = new List<MovimentoEstoque> { MovimentoEstoque.Entrada(_c.Panela, _c.Carro, 5, _c.Vendedor.Id) };
+        var movimentos = new List<MovimentoEstoque> { MovimentoEstoque.Entrada(_c.Panela.Padrao!, _c.Carro, 5, _c.Vendedor.Id) };
         var venda = _c.Vender(itens: [new ItemNovo(_c.Panela, 7)]);
         movimentos.AddRange(venda.GerarSaidasDeEstoque(_c.Carro));
 
         var saida = Assert.Single(movimentos, m => m.Tipo == TipoMovimentoEstoque.Venda);
         Assert.Equal(venda.Itens[0].Id, saida.ItemVendaId);
-        Assert.Equal(-2, Estoque.Saldo(movimentos, _c.Panela.Id, _c.Carro.Id));
-        Assert.True(Estoque.PrecisaReposicao(movimentos, _c.Panela.Id, _c.Carro.Id));
+        Assert.Equal(-2, Estoque.Saldo(movimentos, _c.Panela.Padrao!.Id, _c.Carro.Id));
+        Assert.True(Estoque.PrecisaReposicao(movimentos, _c.Panela.Padrao!.Id, _c.Carro.Id));
     }
 }

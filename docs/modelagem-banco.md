@@ -21,7 +21,7 @@ São 28 tabelas, 47 chaves estrangeiras compostas por loja e 38 restrições CHE
 | 1FN: valores atômicos | `Cliente.Endereco` guardava rua, número, complemento e bairro num texto só | Endereço em colunas: `Logradouro`, `Numero`, `Complemento`, `Bairro`, `Cidade`, `UF`, `Cep`, `Referencia` |
 | 1FN | Categoria do produto como texto livre | Tabela `Categorias` (e `CategoriasDespesa` para despesas) |
 | 1FN | Pagamento em várias formas num registro só | Um `Pagamento` por forma (PIX + dinheiro = 2 registros) |
-| 2FN | Nenhuma violação (chaves simples) | Chaves únicas naturais: `(VendaId, ProdutoId)`, `(VendaId, Numero)`, `(AcertoId, ItemVendaId)`, `(RotaId, Ordem)` |
+| 2FN | Nenhuma violação (chaves simples) | Chaves únicas naturais: `(VendaId, VariacaoId)`, `(ProdutoId, Cor, Tamanho)`, `(VendaId, Numero)`, `(AcertoId, ItemVendaId)`, `(RotaId, Ordem)` |
 | 3FN: sem dados derivados | `Parcela.ValorPago`, saldo e status | Calculados de `Pagamentos` e `DescontosParcela` |
 | 3FN | `Venda.Status` | Calculado (aguardando acerto, ativa, quitada, devolvida) |
 | 3FN | `Venda.Frequencia` repetida | Removida: as datas das parcelas já dizem o intervalo |
@@ -70,11 +70,14 @@ Situação da loja (RN-03): **Cancelada** se tem `CanceladaEm`; **EmTeste** até
 |---|---|---|
 | `Categorias` | LojaId, Nome | Única por loja |
 | `Produtos` | LojaId, CategoriaId, Nome, Preco, FotoUrl, CadastradoPorId, Ativo | Preco > 0 |
+| `Variacoes` | LojaId, ProdutoId, Cor, Tamanho, Codigo, PrecoProprio, FotoUrl, Ativo | Única por (ProdutoId, Cor, Tamanho), contando vazio como valor; Codigo único por loja; PrecoProprio vazio ou > 0 |
 | `LocaisEstoque` | LojaId, Nome, Tipo (Deposito / Vendedor / Avariados), ResponsavelId, Ativo | Tipo Vendedor ⇔ tem responsável; um estoque por vendedor; um local de avariados por loja |
 | `Transferencias` | LojaId, OrigemId, DestinoId, RealizadaEm, RealizadaPorId | Origem ≠ destino |
-| `MovimentosEstoque` | LojaId, ProdutoId, LocalId, Tipo, Quantidade, UsuarioId, e no máximo uma origem: ItemVendaId, AcertoId, OcorrenciaId ou TransferenciaId | Quantidade ≠ 0; uma saída por item de venda |
+| `MovimentosEstoque` | LojaId, VariacaoId, LocalId, Tipo, Quantidade, UsuarioId, e no máximo uma origem: ItemVendaId, AcertoId, OcorrenciaId ou TransferenciaId | Quantidade ≠ 0; uma saída por item de venda |
 
-Saldo de um produto num local = soma de `Quantidade` dos movimentos daquele local (pode ficar negativo, RN-12). O estoque do vendedor é o que ele leva no carro. O depósito abastece os vendedores por transferência.
+**Produto e variação.** O produto é o modelo do catálogo (nome, categoria, foto, preço base). O que tem estoque e entra na venda é a **variação**: a cor e/ou o tamanho. Produto sem opções tem uma única variação, a *padrão* (Cor e Tamanho vazios), que a tela nem mostra. O preço da variação é o `PrecoProprio` ou, se vazio, o preço do produto; é esse preço que fica congelado no item da venda (RN-17). Ao incluir a primeira cor/tamanho num produto que só tinha a padrão, a padrão é transformada nela, e o estoque que já existia continua contando.
+
+Saldo de uma variação num local = soma de `Quantidade` dos movimentos daquele local (pode ficar negativo, RN-12). O saldo do produto é a soma das variações. O estoque do vendedor é o que ele leva no carro. O depósito abastece os vendedores por transferência.
 
 Quem acessa: o dono lê e altera tudo. O **vendedor lê** o catálogo e o estoque da loja (o próprio e o do depósito), mas não altera preço nem estoque. As vendas, acertos e trocas que ele registra geram os movimentos automaticamente.
 
@@ -83,7 +86,7 @@ Quem acessa: o dono lê e altera tudo. O **vendedor lê** o catálogo e o estoqu
 | Tabela | Colunas principais | Restrições |
 |---|---|---|
 | `Vendas` | LojaId, Modalidade, ClienteId, VendedorId, CriadaEm, Entrada, PrevisaoAcerto, AssinaturaClienteUrl | Consignado: tem PrevisaoAcerto e Entrada = 0. Crediário: sem PrevisaoAcerto |
-| `ItensVenda` | LojaId, VendaId, ProdutoId, Quantidade, PrecoUnitario | Única por (VendaId, ProdutoId) |
+| `ItensVenda` | LojaId, VendaId, VariacaoId, Quantidade, PrecoUnitario | Única por (VendaId, VariacaoId). O produto vem da variação (não é repetido) |
 | `Acertos` | LojaId, VendaId, RealizadoEm, RealizadoPorId, Desconto, AssinaturaClienteUrl | Um por venda; desconto ≥ 0 |
 | `AcertosItens` | LojaId, AcertoId, ItemVendaId, QuantidadeVendida, QuantidadeBrinde | Único por (AcertoId, ItemVendaId); quantidades ≥ 0 |
 | `Parcelas` | LojaId, VendaId, Numero, Vencimento, Valor, PerdaRegistradaEm, PerdaRegistradaPorId | Única por (VendaId, Numero); valor > 0; perda com data e responsável juntos |
@@ -97,7 +100,7 @@ Calculados: total, valor parcelado e situação da venda; valor vendido, a pagar
 
 | Tabela | Colunas principais | Restrições |
 |---|---|---|
-| `Ocorrencias` | LojaId, ItemVendaId, Tipo, Quantidade, ComDefeito, Motivo, ProdutoNovoId, PrecoNovo, Acerto, Valor, FotoUrl, RegistradaEm, RegistradaPorId | Produto novo só na troca por outro produto |
+| `Ocorrencias` | LojaId, ItemVendaId, Tipo, Quantidade, ComDefeito, Motivo, VariacaoNovaId, PrecoNovo, Acerto, Valor, FotoUrl, RegistradaEm, RegistradaPorId | Variação nova só na troca por outro produto (ou outra cor/tamanho), e diferente da trocada |
 | `Creditos` | LojaId, ClienteId, OcorrenciaId, Valor, UsadoNaVendaId | Valor > 0 (RN-52) |
 
 ### Rota e visitas (seção 7)
@@ -132,13 +135,14 @@ erDiagram
     Usuarios ||--o{ Clientes : "vendedor"
     Usuarios ||--o| LocaisEstoque : "estoque do vendedor"
     Categorias ||--o{ Produtos : ""
+    Produtos ||--|{ Variacoes : "cor/tamanho"
     LocaisEstoque ||--o{ MovimentosEstoque : ""
-    Produtos ||--o{ MovimentosEstoque : ""
+    Variacoes ||--o{ MovimentosEstoque : ""
     LocaisEstoque ||--o{ Transferencias : "origem/destino"
     Transferencias ||--o{ MovimentosEstoque : ""
     Clientes ||--o{ Vendas : ""
     Vendas ||--|{ ItensVenda : ""
-    Produtos ||--o{ ItensVenda : ""
+    Variacoes ||--o{ ItensVenda : ""
     Vendas ||--o| Acertos : "consignado"
     Acertos ||--|{ AcertosItens : ""
     ItensVenda ||--o| AcertosItens : ""

@@ -183,7 +183,7 @@ function App() {
         api.criarVenda({
           modalidade: p.modalidade,
           clienteId: p.clienteId,
-          itens: p.itens.map((i) => ({ produtoId: i.produto.id, quantidade: i.quantidade })),
+          itens: p.itens.map((i) => ({ variacaoId: i.variacao.id, quantidade: i.quantidade })),
           entrada: p.entrada,
           frequencia: p.frequencia,
           quantidadeParcelas: p.quantidadeParcelas,
@@ -235,6 +235,12 @@ function App() {
         onAlternarAtivoProduto={(id) => executarComAviso(() => api.mudarAtivoProduto(id, !acharProduto(id)?.ativo))}
         onAlterarPrecoProduto={(id, preco) => executarComAviso(() => api.mudarPreco(id, preco), 'Preço alterado.')}
         onAlterarFotoProduto={(id, fotoUrl) => executarComAviso(() => api.mudarFoto(id, fotoUrl))}
+        acoesVariacao={{
+          onAdicionar: (produtoId, v) => executarComAviso(() => api.adicionarVariacao(produtoId, v), 'Cor/tamanho adicionado.'),
+          onAjustarEstoque: (id, delta) => executarComAviso(() => api.ajustarEstoqueVariacao(id, delta)),
+          onRegistrarAvaria: (id) => executarComAviso(() => api.registrarAvariaVariacao(id)),
+          onAlternarAtivo: (v) => executarComAviso(() => api.mudarAtivoVariacao(v.id, !v.ativo)),
+        }}
         onAlternarAtivoUsuario={(id) => executarComAviso(() => api.mudarAtivoUsuario(id, !acharUsuario(id)?.ativo))}
         onAtualizarLoja={(parcial) =>
           executarComAviso(() =>

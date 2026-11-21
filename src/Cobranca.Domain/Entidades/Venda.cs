@@ -3,7 +3,13 @@ using Cobranca.Domain.Servicos;
 
 namespace Cobranca.Domain.Entidades;
 
-public record ItemNovo(Produto Produto, int Quantidade);
+/// <summary>Item a vender: a variação (cor/tamanho) e a quantidade.</summary>
+public record ItemNovo(Variacao Variacao, int Quantidade)
+{
+    /// <summary>Atalho para produto sem cor nem tamanho (usa a variação padrão).</summary>
+    public ItemNovo(Produto produto, int quantidade)
+        : this(produto.Padrao ?? throw new RegraDeNegocioException("RN-17", $"Escolha a cor/tamanho de {produto.Nome}."), quantidade) { }
+}
 
 /// <summary>Resultado de um item no acerto do consignado.</summary>
 public record ResultadoItemAcerto(ItemVenda Item, int QuantidadeVendida, int QuantidadeBrinde = 0);
@@ -96,13 +102,13 @@ public class Venda : EntidadeDaLoja
             VendedorId = vendedorId, CriadaEm = criadaEm,
         };
 
-        foreach (var grupo in itens.GroupBy(i => i.Produto))
+        foreach (var grupo in itens.GroupBy(i => i.Variacao))
         {
-            var produto = grupo.Key;
-            ExigirMesmaLoja(venda.LojaId, produto, "RN-02");
-            Exigir(produto.Ativo, "RN-13", $"O produto {produto.Nome} está fora do catálogo.");
+            var variacao = grupo.Key;
+            ExigirMesmaLoja(venda.LojaId, variacao, "RN-02");
+            Exigir(variacao.PodeVender, "RN-13", $"{variacao.NomeCompleto} está fora do catálogo.");
             Exigir(grupo.All(i => i.Quantidade >= 1), "RN-17", "A quantidade de cada item é pelo menos 1.");
-            venda._itens.Add(new ItemVenda(venda, produto, grupo.Sum(i => i.Quantidade)));
+            venda._itens.Add(new ItemVenda(venda, variacao, grupo.Sum(i => i.Quantidade)));
         }
 
         Exigir(venda._itens.Count > 0, "RN-17", "Uma venda tem pelo menos 1 item.");
@@ -136,7 +142,7 @@ public class Venda : EntidadeDaLoja
     public IReadOnlyList<MovimentoEstoque> GerarSaidasDeEstoque(LocalEstoque origem)
     {
         ExigirMesmaLoja(LojaId, origem, "RN-02");
-        return _itens.Select(i => MovimentoEstoque.Criar(LojaId, i.ProdutoId, origem.Id, TipoMovimentoEstoque.Venda,
+        return _itens.Select(i => MovimentoEstoque.Criar(LojaId, i.VariacaoId, origem.Id, TipoMovimentoEstoque.Venda,
             -i.Quantidade, VendedorId, itemVendaId: i.Id)).ToList();
     }
 

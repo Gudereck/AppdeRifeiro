@@ -22,6 +22,7 @@ public class CobrancaDbContext(DbContextOptions<CobrancaDbContext> options, ILoj
     public DbSet<Cliente> Clientes => Set<Cliente>();
     public DbSet<Categoria> Categorias => Set<Categoria>();
     public DbSet<Produto> Produtos => Set<Produto>();
+    public DbSet<Variacao> Variacoes => Set<Variacao>();
     public DbSet<LocalEstoque> LocaisEstoque => Set<LocalEstoque>();
     public DbSet<Transferencia> Transferencias => Set<Transferencia>();
     public DbSet<MovimentoEstoque> MovimentosEstoque => Set<MovimentoEstoque>();

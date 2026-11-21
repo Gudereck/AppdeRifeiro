@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { AlertCircle, ArrowLeft, Check, CheckCircle2, Gift, Minus, Plus, Undo2 } from 'lucide-react';
 import { AcertoItem, Cliente, FrequenciaParcelas, Parcela, Venda } from '../types/domain';
+import { nomeDoItem } from '../services/variacoes';
 import { calcularParcelas, formatarDataCurta, formatarMoeda, MAXIMO_PARCELAS } from '../services/calculadoraParcelas';
 import { plural } from '../services/datas';
 
@@ -157,7 +158,7 @@ export const TelaAcerto: React.FC<TelaAcertoProps> = ({ venda, cliente, hoje, on
                   {linhas.map(({ item, vendida: v, brinde: b, volta }) => (
                     <li key={item.id} className="py-3">
                       <div className="flex items-baseline justify-between gap-3">
-                        <p className="min-w-0 font-semibold text-slate-900">{item.nomeProduto}</p>
+                        <p className="min-w-0 font-semibold text-slate-900">{nomeDoItem(item)}</p>
                         <p className="shrink-0 text-sm text-slate-600 tabular-nums">
                           deixou {item.quantidade} × {formatarMoeda(item.precoUnitario)}
                         </p>
