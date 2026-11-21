@@ -121,5 +121,6 @@ reinicia a API. Para trocar a senha, rode de novo.
 
 ## Atenção antes de abrir para clientes
 
-- As telas ainda mostram dados de exemplo (`src/Cobranca.Web/src/data/mockData.ts`); só o login do administrador usa a API.
+- Não rode o comando `semente` na VPS: ele cria lojas de exemplo com a senha `123456`, e a tela de login lista
+  essas contas para qualquer visitante.
 - Sem domínio não há HTTPS (veja [docs/seguranca.md](seguranca.md#https-o-ponto-que-falta)).

@@ -235,20 +235,21 @@ própria loja e do tipo certo; qualquer outra dá 422.
 | `POST /admin/mensalidades/{id}/pagamento` | `{ data? }` | mensalidade |
 | `POST /admin/lojas/{id}/cancelar` | | loja. O dono e os vendedores perdem o acesso na hora (RN-05) |
 
-## Para o site (item 2: trocar os dados de exemplo pela API)
+## Rotas `/telas/*`
 
-Os tipos de `src/Cobranca.Web/src/types/domain.ts` são parecidos, mas não iguais:
+O site de hoje (`src/Cobranca.Web`) usa um outro conjunto de rotas, feito em paralelo com este:
+`GET /telas/dados` traz tudo o que as telas da loja mostram, no formato de `types/domain.ts`, e as ações ficam em
+`/telas/clientes`, `/telas/vendas`, `/telas/parcelas/{id}/pagamentos`, `/telas/admin/...` (ver
+`src/Cobranca.Api/Telas`). As duas formas gravam nas mesmas tabelas e passam pelas mesmas proteções (login,
+sessão conferida no banco, limites, registro de segurança).
 
-| No site hoje | Na API |
-|---|---|
-| `Cliente.endereco` (texto), `bairro`, `referencia` | `endereco` é um objeto. Para mostrar: `` `${logradouro}, ${numero}` `` e `endereco.bairro` |
-| `Produto.categoria` (nome), `estoque`, `quantidadeAvariada` | `categoria` (nome) + `categoriaId`, `estoqueDisponivel`, `estoqueAvariado` |
-| `Parcela.valorPago` só | também `valorDescontado`, `saldo`, `status`, `atrasada`, `diasDeAtraso` (use estes, não recalcule) |
-| `Venda.status` | `situacao` |
-| `Pagamento.fotoNotinhaUrl` | `fotoReciboUrl` |
-| `Loja.nome`, `statusAssinatura`, `vencimentoMensalidade` | `nomeFantasia`, `situacaoAssinatura`, `assinatura.proximoVencimento` |
+Diferenças que valem saber:
 
-Em desenvolvimento, a lista completa e os formatos também ficam em `GET /openapi/v1.json`.
+- **Erros:** as rotas `/telas/*` devolvem 400 em regra quebrada; as rotas desta página, 422 com o código da regra.
+- **Cobertura:** as regras de período fechado (fechamento), crédito do cliente e ocorrências só existem nas rotas desta página.
+- **Testes:** os testes automáticos (`tests/Cobranca.Api.Tests`) cobrem só as rotas desta página.
+
+O caminho recomendado é o site passar a usar estas rotas e as `/telas/*` saírem.
 
 ## Rodar os testes da API
 

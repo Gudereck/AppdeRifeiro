@@ -76,9 +76,9 @@ do banco local de desenvolvimento. Ela continua no histórico. Por que isso não
 
 Não precisa reescrever o histórico. Se você usa `cobranca_dev` no seu computador, pode trocar no seu `.env`, mas é opcional.
 
-A senha `123456` das contas de demonstração das lojas é pública de propósito. Essas contas existem só no navegador,
-com dados de exemplo, e não passam pela API nem dão acesso a dados reais. O administrador é a única conta que
-entra pela API, e a dele fica no `.env` da VPS, só como hash, criada com `deploy/criar-admin.sh`.
+A senha `123456` das contas de demonstração é pública de propósito: a tela de login mostra essas contas.
+Elas só existem no banco se alguém rodar o comando `semente`, então **nunca rode `semente` na VPS**. O administrador
+fica no `.env` da VPS, só como hash, criado com `deploy/criar-admin.sh`.
 
 ## Monitoramento
 

@@ -60,9 +60,11 @@ Passo a passo em [docs/deploy-vps.md](docs/deploy-vps.md).
 
 ## Provisório
 
-- A API já tem todas as rotas (clientes, catálogo, estoque, vendas, consignado, cobrança, rota, operação, admin),
-  mas as telas ainda usam os dados de exemplo (`src/Cobranca.Web/src/data/mockData.ts`). Só o administrador entra
-  pela API; as contas das lojas de exemplo entram com a senha de demonstração, sem passar pelo servidor.
+- Hoje há dois conjuntos de rotas na API, feitos em paralelo: `/telas/*` (que o site usa, um pacote por tela) e as
+  rotas por área (`/clientes`, `/vendas`, `/parcelas`..., com testes, documentadas em [docs/api.md](docs/api.md)).
+  Os dois gravam nas mesmas tabelas e passam pelas mesmas proteções. O ideal é o site migrar para as rotas por área.
+- `dotnet run --project src/Cobranca.Api -- semente` enche um banco **vazio** com lojas de exemplo (senha `123456`).
+  Nunca rode num banco com clientes de verdade.
 - Multa e juros (RN-29 a RN-31) ficam só na tela: a API guarda a configuração, mas não cobra.
 - Troca por outro produto não recalcula as parcelas (RN-50, TODO no domínio).
 - Pagamento acima do saldo é recusado (dúvida em aberto "Pagamento a mais").
