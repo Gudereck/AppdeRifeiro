@@ -1,23 +1,47 @@
 using Cobranca.Domain.Comum;
 using Microsoft.AspNetCore.Diagnostics;
+using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace Cobranca.Api.Comum;
 
 /// <summary>
-/// Regra de negócio violada (ex.: pagamento acima do saldo, RN-26) vira 422 com a mensagem da regra.
+/// Transforma exceções conhecidas em respostas claras, com a mensagem em "detail":
+/// - regra de negócio violada (ex.: pagamento acima do saldo, RN-26) → 422 com o código da regra;
+/// - duas pessoas mexendo no mesmo registro ao mesmo tempo → 409;
+/// - restrição do banco (registro repetido, texto longo demais) → 409 ou 422.
 /// Qualquer outro erro vira 500 genérico: detalhes e pilha de chamadas ficam só no log, nunca na resposta.
 /// </summary>
-public class TratamentoDeErros(IProblemDetailsService problemas) : IExceptionHandler
+public class TratamentoDeErros(IProblemDetailsService problemas, ILogger<TratamentoDeErros> log) : IExceptionHandler
 {
     public async ValueTask<bool> TryHandleAsync(HttpContext http, Exception erro, CancellationToken ct)
     {
-        if (erro is not RegraDeNegocioException regra) return false; // segue para o 500 padrão
+        var (status, mensagem, regra) = erro switch
+        {
+            RegraDeNegocioException r => (422, r.Message, r.Regra),
+            DbUpdateConcurrencyException => (409, "Outra pessoa alterou este registro ao mesmo tempo. Atualize e tente de novo.", null),
+            DbUpdateException { InnerException: PostgresException pg } => DoBanco(pg),
+            _ => (0, "", null),
+        };
+        if (status == 0) return false; // segue para o 500 padrão
 
-        http.Response.StatusCode = StatusCodes.Status422UnprocessableEntity;
-        return await problemas.TryWriteAsync(new ProblemDetailsContext
+        if (erro is DbUpdateException) log.LogWarning("Restrição do banco: {Mensagem}", erro.InnerException?.Message);
+        http.Response.StatusCode = status;
+        var detalhes = new ProblemDetailsContext
         {
             HttpContext = http,
-            ProblemDetails = { Status = 422, Title = regra.Message, Extensions = { ["regra"] = regra.Regra } },
-        });
+            ProblemDetails = { Status = status, Detail = mensagem },
+        };
+        if (regra is not null) detalhes.ProblemDetails.Extensions["regra"] = regra;
+        return await problemas.TryWriteAsync(detalhes);
     }
+
+    private static (int, string, string?) DoBanco(PostgresException pg) => pg.SqlState switch
+    {
+        PostgresErrorCodes.UniqueViolation => (409, "Já existe um registro com esses dados.", null),
+        PostgresErrorCodes.StringDataRightTruncation => (422, "Um dos textos é longo demais.", null),
+        PostgresErrorCodes.ForeignKeyViolation => (409, "Este registro está ligado a outros e não pode ser alterado assim.", null),
+        PostgresErrorCodes.CheckViolation => (422, "Um dos valores está fora do permitido.", null),
+        _ => (0, "", null),
+    };
 }

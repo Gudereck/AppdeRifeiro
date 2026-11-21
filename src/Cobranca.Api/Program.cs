@@ -1,8 +1,10 @@
 using System.IdentityModel.Tokens.Jwt;
+using System.Text.Json.Serialization;
 using System.Threading.RateLimiting;
 using Cobranca.Api.Admin;
 using Cobranca.Api.Autenticacao;
 using Cobranca.Api.Comum;
+using Cobranca.Api.Lojas;
 using Cobranca.Api.Seguranca;
 using Cobranca.Infrastructure.Dados;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -34,6 +36,11 @@ builder.WebHost.ConfigureKestrel(o =>
 });
 
 builder.Services.AddOpenApi();
+builder.Services.ConfigureHttpJsonOptions(o =>
+{
+    o.SerializerOptions.Converters.Add(new JsonStringEnumConverter()); // "Crediario", "Pix"... como o site usa
+    o.SerializerOptions.Converters.Add(new HoraMinutoJson());          // "08:30"
+});
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<TratamentoDeErros>();
 builder.Services.AddHttpContextAccessor();
@@ -155,12 +162,16 @@ if (app.Environment.IsDevelopment())
 app.MapGet("/saude", () => Results.Ok(new { status = "ok" })).AllowAnonymous();
 app.MapLogin();
 app.MapAdmin();
+app.MapRotasDaLoja();
 
 app.Run();
 return 0;
 
 static ILogger Log(HttpContext http) =>
     http.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger(LogSeguranca.Categoria);
+
+/// <summary>Visível para os testes (WebApplicationFactory).</summary>
+public partial class Program;
 
 /// <summary>Loja do usuário logado, tirada do token. Sem login (ou admin), fica vazia e nada da loja aparece.</summary>
 internal class LojaDoToken(IHttpContextAccessor http) : ILojaAtual

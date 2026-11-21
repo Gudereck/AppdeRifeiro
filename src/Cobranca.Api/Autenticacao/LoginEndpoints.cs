@@ -17,6 +17,8 @@ public static class LoginEndpoints
 {
     public const string ClaimLoja = "loja";
     public const string ClaimPerfil = "perfil";
+    /// <summary>Versão da senha (ver Senhas.Versao): trocar a senha derruba as sessões abertas.</summary>
+    public const string ClaimVersaoSenha = "sv";
     public const string PoliticaLimite = "login";
     public const int TentativasPorMinuto = 10;
     private const string ErroGenerico = "E-mail ou senha incorretos.";
@@ -67,7 +69,8 @@ public static class LoginEndpoints
             if (!Senhas.Confere(config.AdminSenhaHash, senha)) return SenhaErrada();
             bloqueio.Limpar(email);
             log.LoginOk(ConfiguracaoLogin.PerfilAdmin, email, ip);
-            return TypedResults.Ok(Emitir(config, relogio, new UsuarioLogado("admin", "Administrador", email, ConfiguracaoLogin.PerfilAdmin, null)));
+            return TypedResults.Ok(Emitir(config, relogio, new UsuarioLogado("admin", "Administrador", email, ConfiguracaoLogin.PerfilAdmin, null),
+                Senhas.Versao(config.AdminSenhaHash!)));
         }
 
         // Dono ou vendedor: o e-mail é único no sistema todo, então a busca ignora o filtro por loja.
@@ -91,10 +94,11 @@ public static class LoginEndpoints
         bloqueio.Limpar(email);
         log.LoginOk(usuario.Perfil.ToString(), email, ip);
         return TypedResults.Ok(Emitir(config, relogio,
-            new UsuarioLogado(usuario.Id.ToString(), usuario.Nome, usuario.Email, usuario.Perfil.ToString(), usuario.LojaId)));
+            new UsuarioLogado(usuario.Id.ToString(), usuario.Nome, usuario.Email, usuario.Perfil.ToString(), usuario.LojaId),
+            Senhas.Versao(usuario.SenhaHash)));
     }
 
-    private static RespostaLogin Emitir(ConfiguracaoLogin config, TimeProvider relogio, UsuarioLogado u)
+    internal static RespostaLogin Emitir(ConfiguracaoLogin config, TimeProvider relogio, UsuarioLogado u, string versaoSenha)
     {
         var expira = relogio.GetUtcNow().UtcDateTime.Add(ConfiguracaoLogin.Validade);
         var claims = new List<Claim>
@@ -103,6 +107,7 @@ public static class LoginEndpoints
             new(JwtRegisteredClaimNames.Email, u.Email),
             new(JwtRegisteredClaimNames.Name, u.Nome),
             new(ClaimPerfil, u.Perfil),
+            new(ClaimVersaoSenha, versaoSenha),
         };
         if (u.LojaId is { } loja) claims.Add(new Claim(ClaimLoja, loja.ToString()));
 

@@ -22,10 +22,12 @@ public static class VerificacaoDeSessao
         var id = p.FindFirstValue(JwtRegisteredClaimNames.Sub);
         var email = p.FindFirstValue(JwtRegisteredClaimNames.Email);
         var perfil = p.FindFirstValue(LoginEndpoints.ClaimPerfil);
+        var versaoSenha = p.FindFirstValue(LoginEndpoints.ClaimVersaoSenha);
 
         // Administrador do .env: vale enquanto o e-mail do token for o configurado agora.
         if (perfil == ConfiguracaoLogin.PerfilAdmin)
             return id == "admin" && config.AdminConfigurado && email == config.AdminEmail
+                   && versaoSenha == Senhas.Versao(config.AdminSenhaHash!)
                 ? new UsuarioLogado("admin", p.FindFirstValue(JwtRegisteredClaimNames.Name) ?? "Administrador", email!, perfil, null)
                 : null;
 
@@ -36,6 +38,7 @@ public static class VerificacaoDeSessao
         var usuario = await db.Usuarios.IgnoreQueryFilters().AsNoTracking()
             .FirstOrDefaultAsync(u => u.Id == usuarioId && u.LojaId == lojaId && u.Ativo, ct);
         if (usuario is null || usuario.Perfil.ToString() != perfil) return null; // perfil mudou: entrar de novo
+        if (versaoSenha != Senhas.Versao(usuario.SenhaHash)) return null; // senha trocada: entrar de novo
         if (!SituacaoDaLoja.PermiteLogin(await SituacaoDaLoja.Calcular(db, lojaId, hoje, ct))) return null;
 
         return new UsuarioLogado(usuario.Id.ToString(), usuario.Nome, usuario.Email, perfil, lojaId);
