@@ -76,3 +76,57 @@ function guardar(token: string | null) {
     /* navegação privada: o login só não sobrevive ao recarregar */
   }
 }
+
+// ------------------------------------------------------------------
+// Fotos
+
+export type TipoFoto = 'produtos' | 'recibos' | 'ocorrencias' | 'despesas' | 'assinaturas';
+
+function cabecalhoLogin(): Record<string, string> {
+  const token = ler();
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
+
+/** Só quem entrou pela API e é de uma loja consegue guardar foto no servidor. */
+export function podeEnviarFotos(): boolean {
+  return !!usuarioDoToken()?.lojaId;
+}
+
+export class ErroFoto extends Error {}
+
+/**
+ * Envia a foto e devolve o endereço para guardar (ex.: "/api/fotos/<loja>/recibos/<arquivo>.jpg").
+ * Devolve null se não der para falar com o servidor (sem login pela API ou sem internet):
+ * quem chamou decide guardar a foto só no aparelho.
+ */
+export async function enviarFoto(tipo: TipoFoto, foto: Blob): Promise<string | null> {
+  if (!podeEnviarFotos()) return null;
+  const corpo = new FormData();
+  corpo.append('arquivo', foto, 'foto.jpg');
+  let r: Response;
+  try {
+    r = await fetch(`/api/fotos/${tipo}`, { method: 'POST', headers: cabecalhoLogin(), body: corpo });
+  } catch {
+    return null;
+  }
+  if (r.status >= 500 || r.status === 502 || r.status === 504) return null;
+  const dados = await r.json().catch(() => null);
+  if (!r.ok) throw new ErroFoto(dados?.detail ?? 'Não foi possível enviar a foto.');
+  return `/api${dados.url}`;
+}
+
+/** Fotos que não são públicas (recibo, assinatura…) precisam do login para abrir. */
+export function fotoPrecisaLogin(url: string): boolean {
+  return url.startsWith('/api/fotos/') && !url.includes('/produtos/');
+}
+
+/** Baixa uma foto protegida e devolve um endereço local para usar no <img>. */
+export async function abrirFotoProtegida(url: string): Promise<string | null> {
+  try {
+    const r = await fetch(url, { headers: cabecalhoLogin() });
+    if (!r.ok) return null;
+    return URL.createObjectURL(await r.blob());
+  } catch {
+    return null;
+  }
+}

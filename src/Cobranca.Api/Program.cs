@@ -1,5 +1,6 @@
 using System.Threading.RateLimiting;
 using Cobranca.Api.Autenticacao;
+using Cobranca.Api.Fotos;
 using Cobranca.Infrastructure.Dados;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
@@ -24,6 +25,12 @@ builder.Services.AddHttpContextAccessor();
 builder.Services.AddSingleton(login);
 builder.Services.AddScoped<ILojaAtual, LojaDoToken>();
 builder.Services.AddDbContext<CobrancaDbContext>(o => o.UseNpgsql(conexao));
+
+// Fotos ficam numa pasta (FOTOS_PASTA); o banco guarda só o endereço.
+var pastaFotos = builder.Configuration["FOTOS_PASTA"] is { Length: > 0 } p
+    ? p
+    : Path.Combine(builder.Environment.ContentRootPath, "..", "..", "dados", "fotos");
+builder.Services.AddSingleton<IArmazenamentoFotos>(new FotosEmDisco(pastaFotos));
 
 // RN-06: login com token (JWT) assinado pela JWT_CHAVE
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(o =>
@@ -57,6 +64,7 @@ if (app.Environment.IsDevelopment())
     app.MapOpenApi();
 }
 
+app.Logger.LogInformation("Fotos gravadas em {Pasta}", ((FotosEmDisco)app.Services.GetRequiredService<IArmazenamentoFotos>()).Raiz);
 if (!login.AdminConfigurado)
     app.Logger.LogWarning("Administrador não configurado. Rode: dotnet run --project src/Cobranca.Api -- criar-admin");
 
@@ -66,6 +74,7 @@ app.UseAuthorization();
 
 app.MapGet("/saude", () => Results.Ok(new { status = "ok" }));
 app.MapLogin();
+app.MapFotos();
 
 app.Run();
 return 0;

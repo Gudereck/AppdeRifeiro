@@ -36,7 +36,7 @@ import {
   parcelaEstaAtrasada,
 } from '../services/calculadoraParcelas';
 import { dataPorExtenso, diasEntre, plural, quandoRelativo } from '../services/datas';
-import { reduzirFoto } from '../services/imagem';
+import { prepararFoto } from '../services/imagem';
 
 // Os códigos RN-xx ficam só nos comentários: a tela fala a língua do dono da loja.
 
@@ -747,7 +747,7 @@ function SeletorFoto(props: { foto?: string; rotulo: string; onFoto: (url: strin
     setCarregando(true);
     setErro(null);
     try {
-      props.onFoto(await reduzirFoto(arquivo));
+      props.onFoto((await prepararFoto(arquivo, 'produtos')).url);
     } catch (err) {
       setErro((err as Error).message);
     } finally {
@@ -770,7 +770,7 @@ function SeletorFoto(props: { foto?: string; rotulo: string; onFoto: (url: strin
         ) : (
           <span className="flex flex-col items-center gap-1 text-slate-500">
             {props.pequeno ? <ImageOff className="h-5 w-5" /> : <Camera className="h-6 w-6" />}
-            {!props.pequeno && <span className="text-sm font-medium">{carregando ? 'Preparando…' : props.rotulo}</span>}
+            {!props.pequeno && <span className="text-sm font-medium">{carregando ? 'Enviando foto…' : props.rotulo}</span>}
           </span>
         )}
         {props.foto && props.pequeno && (

@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { AlertCircle, Banknote, Camera, CheckCircle2, CreditCard, FileText, QrCode, X } from 'lucide-react';
+import { AlertCircle, Banknote, CreditCard, FileText, QrCode, X } from 'lucide-react';
 import { Cliente, FormaPagamento, Loja, Parcela, Venda } from '../types/domain';
+import type { FotoPronta } from '../services/imagem';
+import { CapturaFoto, FotoGuardada } from './FotoRecibo';
 import {
   calcularEncargosAtraso,
   diasDeAtrasoParcela,
@@ -46,7 +48,8 @@ export const PaymentDrawer: React.FC<PaymentDrawerProps> = ({
   onConfirmarPagamento,
 }) => {
   const [valorTexto, setValorTexto] = useState('');
-  const [foto, setFoto] = useState<string | null>(null);
+  const [foto, setFoto] = useState<FotoPronta | null>(null);
+  const [enviandoFoto, setEnviandoFoto] = useState(false);
   const [forma, setForma] = useState<FormaPagamento>('Dinheiro');
   const [erro, setErro] = useState<string | null>(null);
 
@@ -83,7 +86,8 @@ export const PaymentDrawer: React.FC<PaymentDrawerProps> = ({
     if (isNaN(valor) || valor <= 0) return setErro('Digite quanto o cliente pagou.'); // RN-25
     if (Math.round(valor * 100) / 100 !== valor) return setErro('Use no máximo 2 casas depois da vírgula.'); // RN-21
     if (valor > saldo) return setErro(`O valor passa do que falta pagar (${formatarMoeda(saldo)}).`); // RN-26
-    onConfirmarPagamento(parcela.id, valor, forma, foto ?? undefined);
+    if (enviandoFoto) return setErro('Espere a foto terminar de enviar.');
+    onConfirmarPagamento(parcela.id, valor, forma, foto?.url);
     onFechar();
   };
 
@@ -262,35 +266,16 @@ export const PaymentDrawer: React.FC<PaymentDrawerProps> = ({
           </div>
 
           {/* Foto do recibo (opcional) */}
-          <button
-            type="button"
-            onClick={() => setFoto((f) => (f ? null : `recibo-parcela-${parcela.numero}.jpg`))}
-            className={`flex w-full items-center gap-3 rounded-xl border p-3 text-left ${
-              foto ? 'border-emerald-600 bg-emerald-50/60' : 'border-dashed border-slate-300 hover:bg-slate-50'
-            }`}
-          >
-            <span
-              className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg ${
-                foto ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-600'
-              }`}
-            >
-              {foto ? <CheckCircle2 className="h-5 w-5" /> : <Camera className="h-5 w-5" />}
-            </span>
-            <span>
-              <span className="block text-sm font-semibold text-slate-900">
-                {foto ? 'Foto do recibo adicionada' : 'Tirar foto do recibo'}
-              </span>
-              <span className="block text-sm text-slate-600">{foto ? 'Toque para remover' : 'Opcional'}</span>
-            </span>
-          </button>
+          <CapturaFoto tipo="recibos" foto={foto} onFoto={setFoto} onEnviando={setEnviandoFoto} rotulo="Tirar foto do recibo" />
 
           {parcela.pagamentos.length > 0 && (
             <div>
               <p className="mb-1.5 text-sm font-semibold text-slate-800">Pagamentos anteriores desta parcela</p>
               <ul className="divide-y divide-slate-100 rounded-lg border border-slate-200 text-sm">
                 {parcela.pagamentos.map((p) => (
-                  <li key={p.id} className="flex justify-between px-3 py-2 tabular-nums">
-                    <span className="text-slate-600">
+                  <li key={p.id} className="flex items-center justify-between gap-3 px-3 py-2 tabular-nums">
+                    <span className="flex items-center gap-2 text-slate-600">
+                      {p.fotoNotinhaUrl && <FotoGuardada url={p.fotoNotinhaUrl} alt="Recibo" className="h-8 w-8 rounded" />}
                       {formatarDataCurta(p.recebidoEm)} · {NOME_FORMA[p.forma ?? 'Dinheiro']}
                     </span>
                     <span className="font-semibold text-slate-900">{formatarMoeda(p.valor)}</span>
@@ -310,7 +295,8 @@ export const PaymentDrawer: React.FC<PaymentDrawerProps> = ({
             </button>
             <button
               type="submit"
-              className="btn-tactile flex-[2] rounded-xl bg-emerald-600 py-3 text-sm font-semibold text-white hover:bg-emerald-700 tabular-nums"
+              disabled={enviandoFoto}
+              className="btn-tactile flex-[2] disabled:opacity-60 rounded-xl bg-emerald-600 py-3 text-sm font-semibold text-white hover:bg-emerald-700 tabular-nums"
             >
               {valorValido ? `Confirmar ${formatarMoeda(valor)}` : 'Confirmar'}
             </button>
