@@ -60,6 +60,14 @@ public class CobrancaDbContext(DbContextOptions<CobrancaDbContext> options, ILoj
 
     protected override void OnModelCreating(ModelBuilder b)
     {
+        // Os Ids da plataforma também nascem no código (Guid v7). Sem isto, o EF trataria uma
+        // mensalidade nova, criada pela assinatura, como registro existente e tentaria um UPDATE.
+        b.Entity<Plano>().Property(x => x.Id).ValueGeneratedNever();
+        b.Entity<Loja>().Property(x => x.Id).ValueGeneratedNever();
+        b.Entity<Assinatura>().Property(x => x.Id).ValueGeneratedNever();
+        b.Entity<Mensalidade>().Property(x => x.Id).ValueGeneratedNever();
+        b.Entity<Administrador>().Property(x => x.Id).ValueGeneratedNever();
+
         foreach (var tipo in b.Model.GetEntityTypes().ToList())
             if (typeof(EntidadeDaLoja).IsAssignableFrom(tipo.ClrType))
                 ConfigurarEntidadeDaLojaMetodo.MakeGenericMethod(tipo.ClrType).Invoke(this, [b]);

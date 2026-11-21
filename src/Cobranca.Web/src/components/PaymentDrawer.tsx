@@ -30,7 +30,7 @@ interface PaymentDrawerProps {
   hoje: string;
   modoOffline: boolean;
   /** Pagamento dividido (ex.: parte no PIX, parte em dinheiro) = confirmar uma vez para cada forma. */
-  onConfirmarPagamento: (parcelaId: string, valor: number, forma: FormaPagamento, fotoNotinhaUrl?: string) => void;
+  onConfirmarPagamento: (parcelaId: string, valor: number, forma: FormaPagamento, fotoReciboUrl?: string) => void;
 }
 
 const paraTexto = (n: number) => n.toFixed(2).replace('.', ',');
@@ -275,7 +275,7 @@ export const PaymentDrawer: React.FC<PaymentDrawerProps> = ({
                 {parcela.pagamentos.map((p) => (
                   <li key={p.id} className="flex items-center justify-between gap-3 px-3 py-2 tabular-nums">
                     <span className="flex items-center gap-2 text-slate-600">
-                      {p.fotoNotinhaUrl && <FotoGuardada url={p.fotoNotinhaUrl} alt="Recibo" className="h-8 w-8 rounded" />}
+                      {p.fotoReciboUrl && <FotoGuardada url={p.fotoReciboUrl} alt="Recibo" className="h-8 w-8 rounded" />}
                       {formatarDataCurta(p.recebidoEm)} · {NOME_FORMA[p.forma ?? 'Dinheiro']}
                     </span>
                     <span className="font-semibold text-slate-900">{formatarMoeda(p.valor)}</span>

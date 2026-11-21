@@ -82,7 +82,7 @@ function guardar(token: string | null) {
 
 export type TipoFoto = 'produtos' | 'recibos' | 'ocorrencias' | 'despesas' | 'assinaturas';
 
-function cabecalhoLogin(): Record<string, string> {
+export function cabecalhoLogin(): Record<string, string> {
   const token = ler();
   return token ? { Authorization: `Bearer ${token}` } : {};
 }

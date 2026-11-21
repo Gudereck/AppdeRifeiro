@@ -27,11 +27,14 @@ import {
 import { plural, somarMeses } from '../services/datas';
 import type { Venda } from '../types/domain';
 
+/** Endereço em partes, como no banco (1ª forma normal). A cidade é a da loja. */
 export interface ClienteNovo {
   nome: string;
   telefone: string;
-  endereco: string;
-  bairro?: string;
+  logradouro: string;
+  numero: string;
+  complemento?: string;
+  bairro: string;
   referencia?: string;
   latitude?: number;
   longitude?: number;
@@ -59,8 +62,8 @@ interface NovaVendaProps {
   hoje: string;
   /** Cliente já escolhido (ex.: vender de novo para quem está na rota). */
   clienteInicialId?: string;
-  onCadastrarCliente: (c: ClienteNovo) => Cliente;
-  onConfirmar: (pedido: PedidoVenda) => Venda;
+  onCadastrarCliente: (c: ClienteNovo) => Promise<Cliente>;
+  onConfirmar: (pedido: PedidoVenda) => Promise<Venda>;
   onFechar: () => void;
 }
 
@@ -110,6 +113,8 @@ export const NovaVenda: React.FC<NovaVendaProps> = ({
   const [modalidade, setModalidade] = useState<ModalidadeVenda>('Crediario');
   const [previsaoAcerto, setPrevisaoAcerto] = useState(() => somarDias(hoje, 15));
   const [vendaFeita, setVendaFeita] = useState<Venda | null>(null);
+  const [enviando, setEnviando] = useState(false);
+  const [erroEnvio, setErroEnvio] = useState<string | null>(null);
   const consignado = modalidade === 'Consignado';
 
   const cliente = clientes.find((c) => c.id === clienteId) ?? null;
@@ -158,20 +163,28 @@ export const NovaVenda: React.FC<NovaVendaProps> = ({
       return n === 0 ? resto : { ...resto, [id]: n };
     });
 
-  const confirmar = () => {
-    if (!cliente || !podeConfirmar) return;
-    const venda = onConfirmar({
-      modalidade,
-      clienteId: cliente.id,
-      itens,
-      entrada: consignado || isNaN(entrada) ? 0 : entrada,
-      frequencia,
-      quantidadeParcelas: qtdParcelas,
-      primeiroVencimento: vencimento,
-      previsaoAcerto: consignado ? previsaoAcerto : undefined,
-    });
-    setVendaFeita(venda);
-    setPasso('pronto');
+  const confirmar = async () => {
+    if (!cliente || !podeConfirmar || enviando) return;
+    setEnviando(true);
+    setErroEnvio(null);
+    try {
+      const venda = await onConfirmar({
+        modalidade,
+        clienteId: cliente.id,
+        itens,
+        entrada: consignado || isNaN(entrada) ? 0 : entrada,
+        frequencia,
+        quantidadeParcelas: qtdParcelas,
+        primeiroVencimento: vencimento,
+        previsaoAcerto: consignado ? previsaoAcerto : undefined,
+      });
+      setVendaFeita(venda);
+      setPasso('pronto');
+    } catch (e) {
+      setErroEnvio((e as Error).message);
+    } finally {
+      setEnviando(false);
+    }
   };
 
   const voltar = () => {
@@ -241,8 +254,8 @@ export const NovaVenda: React.FC<NovaVendaProps> = ({
                 setClienteId(id);
                 setPasso('produtos');
               }}
-              onCadastrar={(dados) => {
-                const novo = onCadastrarCliente(dados);
+              onCadastrar={async (dados) => {
+                const novo = await onCadastrarCliente(dados);
                 setClienteId(novo.id);
                 setPasso('produtos');
               }}
@@ -278,6 +291,12 @@ export const NovaVenda: React.FC<NovaVendaProps> = ({
                   <span className="text-xl font-bold tabular-nums text-slate-900">{formatarMoeda(total)}</span>
                 </div>
               </section>
+
+              {erroEnvio && (
+                <p role="alert" className="flex items-start gap-2 rounded-xl bg-red-50 p-3 text-sm font-medium text-red-800">
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" /> {erroEnvio}
+                </p>
+              )}
 
               {/* Jeito de vender */}
               <section className="card p-4">
@@ -488,8 +507,8 @@ export const NovaVenda: React.FC<NovaVendaProps> = ({
               <p className="text-xs font-medium text-slate-500">{consignado ? 'Valor deixado' : 'Total da venda'}</p>
               <p className="text-lg font-bold tabular-nums text-slate-900">{formatarMoeda(total)}</p>
             </div>
-            <button type="button" disabled={!podeConfirmar} onClick={confirmar} className="btn-primario px-6 py-3">
-              <Check className="h-4 w-4" /> {consignado ? 'Deixar mercadoria' : 'Confirmar venda'}
+            <button type="button" disabled={!podeConfirmar || enviando} onClick={confirmar} className="btn-primario px-6 py-3">
+              <Check className="h-4 w-4" /> {enviando ? 'Enviando…' : consignado ? 'Deixar mercadoria' : 'Confirmar venda'}
             </button>
           </div>
         </footer>
@@ -505,7 +524,7 @@ function PassoCliente(props: {
   vendas: Venda[];
   selecionado: string | null;
   onEscolher: (id: string) => void;
-  onCadastrar: (c: ClienteNovo) => void;
+  onCadastrar: (c: ClienteNovo) => Promise<void>;
 }) {
   const [busca, setBusca] = useState('');
   const [cadastrando, setCadastrando] = useState(false);
@@ -590,9 +609,10 @@ function PassoCliente(props: {
   );
 }
 
-function FormClienteNovo(props: { nomeInicial: string; onCancelar: () => void; onSalvar: (c: ClienteNovo) => void }) {
-  const [dados, setDados] = useState<ClienteNovo>({ nome: props.nomeInicial.trim(), telefone: '', endereco: '' });
+function FormClienteNovo(props: { nomeInicial: string; onCancelar: () => void; onSalvar: (c: ClienteNovo) => Promise<void> }) {
+  const [dados, setDados] = useState<ClienteNovo>({ nome: props.nomeInicial.trim(), telefone: '', logradouro: '', numero: '', bairro: '' });
   const [erro, setErro] = useState<string | null>(null);
+  const [salvando, setSalvando] = useState(false);
   const [gps, setGps] = useState<'nada' | 'buscando' | 'ok' | 'falhou'>('nada');
   const mudar = (campo: keyof ClienteNovo) => (e: React.ChangeEvent<HTMLInputElement>) => {
     setDados((d) => ({ ...d, [campo]: e.target.value }));
@@ -612,20 +632,31 @@ function FormClienteNovo(props: { nomeInicial: string; onCancelar: () => void; o
     );
   };
 
-  const salvar = (e: React.FormEvent) => {
+  const salvar = async (e: React.FormEvent) => {
     e.preventDefault();
-    // RN-14: nome, telefone e endereço são obrigatórios
-    if (!dados.nome.trim() || !dados.telefone.trim() || !dados.endereco.trim())
-      return setErro('Preencha nome, telefone e endereço.');
+    if (salvando) return;
+    // RN-14: nome, telefone e endereço (rua, número e bairro) são obrigatórios
+    if (!dados.nome.trim() || !dados.telefone.trim()) return setErro('Preencha o nome e o telefone.');
+    if (!dados.logradouro.trim() || !dados.numero.trim() || !dados.bairro.trim())
+      return setErro('Preencha a rua, o número e o bairro.');
     if (dados.telefone.replace(/\D/g, '').length < 10) return setErro('Telefone com DDD, por favor.');
-    props.onSalvar({
-      ...dados,
-      nome: dados.nome.trim(),
-      telefone: dados.telefone.trim(),
-      endereco: dados.endereco.trim(),
-      bairro: dados.bairro?.trim() || undefined,
-      referencia: dados.referencia?.trim() || undefined,
-    });
+    setSalvando(true);
+    try {
+      await props.onSalvar({
+        ...dados,
+        nome: dados.nome.trim(),
+        telefone: dados.telefone.trim(),
+        logradouro: dados.logradouro.trim(),
+        numero: dados.numero.trim(),
+        complemento: dados.complemento?.trim() || undefined,
+        bairro: dados.bairro.trim(),
+        referencia: dados.referencia?.trim() || undefined,
+      });
+    } catch (err) {
+      setErro((err as Error).message);
+    } finally {
+      setSalvando(false);
+    }
   };
 
   return (
@@ -642,17 +673,29 @@ function FormClienteNovo(props: { nomeInicial: string; onCancelar: () => void; o
         <span className="rotulo">Telefone / WhatsApp</span>
         <input value={dados.telefone} onChange={mudar('telefone')} inputMode="tel" placeholder="(11) 90000-0000" className="campo tabular-nums" />
       </label>
-      <label className="block">
-        <span className="rotulo">Endereço</span>
-        <input value={dados.endereco} onChange={mudar('endereco')} placeholder="Rua, número, complemento" className="campo" />
-      </label>
+      <div className="grid grid-cols-[1fr_6.5rem] gap-3">
+        <label className="block">
+          <span className="rotulo">Rua</span>
+          <input value={dados.logradouro} onChange={mudar('logradouro')} placeholder="Rua das Flores" autoComplete="address-line1" className="campo" />
+        </label>
+        <label className="block">
+          <span className="rotulo">Número</span>
+          <input value={dados.numero} onChange={mudar('numero')} placeholder="142" inputMode="numeric" className="campo tabular-nums" />
+        </label>
+      </div>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <label className="block">
           <span className="rotulo">
-            Bairro <span className="font-normal text-slate-500">(opcional)</span>
+            Complemento <span className="font-normal text-slate-500">(opcional)</span>
           </span>
-          <input value={dados.bairro ?? ''} onChange={mudar('bairro')} className="campo" />
+          <input value={dados.complemento ?? ''} onChange={mudar('complemento')} placeholder="Casa 2, apto 12B…" className="campo" />
         </label>
+        <label className="block">
+          <span className="rotulo">Bairro</span>
+          <input value={dados.bairro} onChange={mudar('bairro')} className="campo" />
+        </label>
+      </div>
+      <div>
         <label className="block">
           <span className="rotulo">
             Ponto de referência <span className="font-normal text-slate-500">(opcional)</span>
@@ -701,8 +744,8 @@ function FormClienteNovo(props: { nomeInicial: string; onCancelar: () => void; o
         <button type="button" onClick={props.onCancelar} className="btn-secundario flex-1 py-3">
           Voltar
         </button>
-        <button type="submit" className="btn-primario flex-[2] py-3">
-          Salvar e escolher produtos
+        <button type="submit" disabled={salvando} className="btn-primario flex-[2] py-3">
+          {salvando ? 'Salvando…' : 'Salvar e escolher produtos'}
         </button>
       </div>
     </form>

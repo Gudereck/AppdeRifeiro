@@ -50,8 +50,11 @@ export interface Produto {
   categoria: string;
   preco: number; // RN-09 (> 0), RN-21 (máx 2 casas decimais)
   fotoUrl?: string;
-  // RN-12: pode ficar negativo por causa das vendas offline
+  // RN-12: pode ficar negativo por causa das vendas offline.
+  // Para o vendedor, é o que está com ele (o carro); para o dono, o total da loja.
   estoque: number;
+  /** O que está no depósito da loja (o vendedor vê para saber o que pode pedir). */
+  estoqueDeposito?: number;
   // RN-48: produtos avariados
   quantidadeAvariada: number;
   // RN-10: só histórico, não dá posse
@@ -95,7 +98,8 @@ export interface Pagamento {
   forma?: FormaPagamento;
   recebidoEm: string; // ISO
   recebidoPorId: string;
-  fotoNotinhaUrl?: string;
+  /** Endereço da foto do recibo no servidor (mesmo nome do banco: Pagamento.FotoReciboUrl). */
+  fotoReciboUrl?: string;
   sincronizadoOffline?: boolean;
 }
 
