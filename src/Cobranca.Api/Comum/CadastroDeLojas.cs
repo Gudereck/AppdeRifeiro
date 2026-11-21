@@ -69,7 +69,7 @@ public static class CadastroDeLojas
         ?? db.Planos.Add(new Plano(valor == 0 ? "Grátis" : $"Padrão {valor:0.00}", valor)).Entity;
 
     /// <summary>Senha inicial fácil de ditar: sem letras que se confundem (l, 1, O, 0).</summary>
-    private static string GerarSenha()
+    public static string GerarSenha()
     {
         const string letras = "abcdefghjkmnpqrstuvwxyz";
         const string numeros = "23456789";

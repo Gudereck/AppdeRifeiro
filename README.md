@@ -53,6 +53,7 @@ A loja vem do token (RN-02). Erros de regra voltam como 422 com o código no cam
 | `POST /usuarios/{id}/senha` | dono | Define uma senha nova para um vendedor |
 | `GET /admin/lojas`, `GET /admin/lojas/{id}/mensalidades` | administrador | Lojas, situação e mensalidades |
 | `POST /admin/lojas`, `PUT /admin/lojas/{id}`, `PUT /admin/lojas/{id}/dono` | administrador | Criar loja (com dono e plano; senha gerada se não informada) e corrigir os dados da loja e do dono |
+| `POST /admin/lojas/{id}/dono/senha` | administrador | Gera uma senha nova para o dono (mostrada uma vez) |
 | `POST` e `DELETE /admin/mensalidades/{id}/pagamento` | administrador | Registrar (ou desfazer) o pagamento manual de uma mensalidade |
 | `POST /admin/lojas/{id}/cancelar` e `/reativar`, `PUT /admin/lojas/{id}/plano` | administrador | Cancelar, reativar e mudar o valor da mensalidade |
 | `GET /eu` | todos | Usuário logado e situação da loja (se pode vender, RN-04) |

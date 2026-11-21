@@ -1,12 +1,12 @@
 import React, { useState } from 'react';
-import { AlertTriangle, Building2, CheckCircle2, ChevronDown, Clock, FlaskConical, Loader2, Pencil, Plus, Search, Undo2, Wallet, XCircle } from 'lucide-react';
+import { AlertTriangle, KeyRound, Building2, CheckCircle2, ChevronDown, Clock, FlaskConical, Loader2, Pencil, Plus, Search, Undo2, Wallet, XCircle } from 'lucide-react';
 import { StatusAssinatura } from '../types/domain';
 import { formatarDataCurta, formatarMoeda } from '../services/calculadoraParcelas';
 import { diasEntre, plural } from '../services/datas';
 import { admin, LojaAdmin, MensalidadeAdmin } from '../services/dados';
 import { ErroApi } from '../services/api';
 import { BotaoSair } from './OwnerDashboard';
-import { EditarLojaForm, formatarDocumento, NovaLojaForm } from './AdminLojaForms';
+import { EditarLojaForm, formatarDocumento, NovaLojaForm, SenhaNovaDono } from './AdminLojaForms';
 
 interface AdminPanelProps {
   lojas: LojaAdmin[];
@@ -151,6 +151,7 @@ function LinhaLoja({ loja: l, hoje, executar }: { loja: LojaAdmin; hoje: string;
   const [historico, setHistorico] = useState<MensalidadeAdmin[] | null>(null);
   const [ocupado, setOcupado] = useState(false);
   const [editando, setEditando] = useState(false);
+  const [senhaNova, setSenhaNova] = useState(false);
   const s = SITUACAO[l.situacao];
   const Icone = s.icone;
   const prox = l.proximaMensalidade;
@@ -271,6 +272,11 @@ function LinhaLoja({ loja: l, hoje, executar }: { loja: LojaAdmin; hoje: string;
               <button type="button" onClick={() => setEditando(true)} className="mt-1 inline-flex items-center gap-1 font-semibold text-emerald-700 hover:underline">
                 <Pencil className="h-3.5 w-3.5" /> Editar dados
               </button>
+              {l.donoId && (
+                <button type="button" onClick={() => setSenhaNova(true)} className="ml-4 mt-1 inline-flex items-center gap-1 font-semibold text-emerald-700 hover:underline">
+                  <KeyRound className="h-3.5 w-3.5" /> Senha nova do dono
+                </button>
+              )}
             </div>
             {l.situacao === 'Cancelada' ? (
               <button type="button" disabled={ocupado} onClick={() => rodar(() => admin.reativar(l.id), `${l.nomeFantasia} reativada.`)} className="btn-tactile rounded-lg border border-emerald-600 px-3 py-1.5 text-sm font-semibold text-emerald-700 hover:bg-emerald-50">
@@ -318,6 +324,7 @@ function LinhaLoja({ loja: l, hoje, executar }: { loja: LojaAdmin; hoje: string;
           )}
         </div>
       )}
+      {senhaNova && <SenhaNovaDono loja={l} onFechar={() => setSenhaNova(false)} />}
       {editando && <EditarLojaForm loja={l} onSalvo={() => executar(async () => {}, 'Dados da loja salvos.')} onFechar={() => setEditando(false)} />}
     </li>
   );

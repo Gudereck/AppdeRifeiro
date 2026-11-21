@@ -18,6 +18,7 @@ public record AdminLojaResposta(
 public record LojaCriadaResposta(AdminLojaResposta Loja, string DonoEmail, string? SenhaGerada);
 public record DadosLojaPedido(string NomeFantasia, string Documento, string Cidade, string UF, string? Telefone);
 public record DadosDonoPedido(string Nome, string Email);
+public record SenhaNovaResposta(string Email, string Senha);
 
 public record PagamentoMensalidadePedido(DateOnly? PagaEm);
 public record ValorPlanoPedido(decimal ValorMensal);
@@ -70,6 +71,18 @@ public static class AdminEndpoints
             dono.AlterarIdentificacao(pedido.Nome ?? "", email);
             await db.SaveChangesAsync(ct);
             return Results.Ok((await ListarAsync(db, relogio.Hoje, id, ct))[0]);
+        });
+
+        // O dono esqueceu a senha (e o e-mail não chegou): gera uma nova, mostrada uma vez para passar a ele.
+        g.MapPost("/lojas/{id:guid}/dono/senha", async (Guid id, CobrancaDbContext db, CancellationToken ct) =>
+        {
+            var dono = await db.Usuarios.IgnoreQueryFilters()
+                .Where(u => u.LojaId == id && u.Perfil == PerfilUsuario.Dono).OrderBy(u => u.CriadoEm).FirstOrDefaultAsync(ct);
+            if (dono is null) return Respostas.NaoEncontrado("Dono da loja");
+            var senha = CadastroDeLojas.GerarSenha();
+            dono.AlterarSenha(Senhas.GerarHash(senha));
+            await db.SaveChangesAsync(ct);
+            return Results.Ok(new SenhaNovaResposta(dono.Email, senha));
         });
 
         g.MapGet("/lojas/{id:guid}/mensalidades", async (Guid id, CobrancaDbContext db, Relogio relogio, CancellationToken ct) =>

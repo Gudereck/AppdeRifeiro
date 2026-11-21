@@ -145,6 +145,85 @@ export function NovaLojaForm({ hoje, onCriada, onFechar }: { hoje: string; onCri
   );
 }
 
+async function copiarTexto(texto: string) {
+  try {
+    await navigator.clipboard.writeText(texto);
+  } catch {
+    // Sem HTTPS o navegador não libera a área de transferência: copia pelo jeito antigo.
+    const t = document.createElement('textarea');
+    t.value = texto;
+    document.body.appendChild(t);
+    t.select();
+    document.execCommand('copy');
+    t.remove();
+  }
+}
+
+/** Senha nova do dono (esqueceu e o e-mail não chegou). Confirma antes, porque a senha atual deixa de valer. */
+export function SenhaNovaDono({ loja, onFechar }: { loja: LojaAdmin; onFechar: () => void }) {
+  const [gerada, setGerada] = useState<{ email: string; senha: string } | null>(null);
+  const [erro, setErro] = useState<string | null>(null);
+  const [gerando, setGerando] = useState(false);
+  const [copiado, setCopiado] = useState(false);
+
+  const gerar = async () => {
+    setGerando(true);
+    try {
+      setGerada(await admin.senhaNovaDono(loja.id));
+    } catch (x) {
+      setErro(mensagem(x));
+    } finally {
+      setGerando(false);
+    }
+  };
+
+  const texto = gerada
+    ? `Olá! Sua senha do RotaCred foi trocada.\nAcesse: ${window.location.origin}\nE-mail: ${gerada.email}\nSenha: ${gerada.senha}\nDepois de entrar, troque a senha em "Minha conta".`
+    : '';
+
+  return (
+    <Folha titulo="Senha nova do dono" subtitulo={loja.nomeFantasia} onFechar={onFechar} largura="max-w-md" fecharAoClicarFora={false}>
+      <div className="space-y-4 p-5">
+        {gerada ? (
+          <>
+            <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm">
+              <p className="text-slate-600">Login</p>
+              <p className="font-semibold text-slate-900">{gerada.email}</p>
+              <p className="mt-3 text-slate-600">Senha nova</p>
+              <p className="font-mono text-lg font-bold tracking-wider text-slate-900">{gerada.senha}</p>
+              <p className="mt-2 text-xs font-medium text-amber-800">Anote ou copie agora: esta senha não aparece de novo.</p>
+            </div>
+            <button type="button" onClick={async () => { await copiarTexto(texto); setCopiado(true); }} className="btn-tactile inline-flex w-full items-center justify-center gap-2 rounded-xl border border-slate-300 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+              {copiado ? <Check className="h-4 w-4 text-emerald-600" /> : <Copy className="h-4 w-4" />}
+              {copiado ? 'Copiado: cole no WhatsApp do dono' : 'Copiar mensagem para o dono'}
+            </button>
+            <button type="button" onClick={onFechar} className="btn-tactile w-full rounded-xl bg-emerald-600 py-3 text-sm font-semibold text-white hover:bg-emerald-700">
+              Pronto
+            </button>
+          </>
+        ) : (
+          <>
+            <p className="text-sm text-slate-700">
+              O sistema vai gerar uma senha nova para <strong>{loja.donoNome ?? 'o dono'}</strong> ({loja.donoEmail}). A senha atual deixa
+              de valer na hora.
+            </p>
+            <Erro texto={erro} />
+            <div className="flex gap-3">
+              <button type="button" onClick={onFechar} className="btn-tactile flex-1 rounded-xl border border-slate-300 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+                Cancelar
+              </button>
+              <button type="button" onClick={gerar} disabled={gerando} className="btn-tactile inline-flex flex-[2] items-center justify-center gap-2 rounded-xl bg-emerald-600 py-3 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-70">
+                {gerando && <Loader2 className="h-4 w-4 animate-spin" />}
+                {gerando ? 'Gerando…' : 'Gerar senha nova'}
+              </button>
+            </div>
+          </>
+        )}
+      </div>
+    </Folha>
+  );
+}
+
 /** Depois de criar: os dados de acesso para mandar ao dono. A senha gerada não aparece de novo. */
 function AcessoDoDono(props: { criada: { loja: LojaAdmin; donoEmail: string; senhaGerada: string | null }; senhaInformada: boolean; onFechar: () => void }) {
   const { loja, donoEmail, senhaGerada } = props.criada;
@@ -157,17 +236,7 @@ function AcessoDoDono(props: { criada: { loja: LojaAdmin; donoEmail: string; sen
     `Depois de entrar, troque a senha em "Minha conta".`;
 
   const copiar = async () => {
-    try {
-      await navigator.clipboard.writeText(texto);
-    } catch {
-      // Sem HTTPS o navegador não libera a área de transferência: copia pelo jeito antigo.
-      const t = document.createElement('textarea');
-      t.value = texto;
-      document.body.appendChild(t);
-      t.select();
-      document.execCommand('copy');
-      t.remove();
-    }
+    await copiarTexto(texto);
     setCopiado(true);
   };
 

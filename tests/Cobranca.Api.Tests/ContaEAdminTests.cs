@@ -262,6 +262,26 @@ public class AdminTests(ApiFixture api)
     }
 
     [FactComBanco]
+    public async Task Admin_gera_senha_nova_para_o_dono_e_a_antiga_para_de_valer()
+    {
+        var loja = await LojaDeTeste.CriarAsync(api.Conexao);
+        var admin = await AdminAsync();
+        var dono = await api.LogarAsync(loja.EmailDono);
+
+        var r = await admin.PostAsync($"/admin/lojas/{loja.LojaId}/dono/senha", null);
+        var porDono = await dono.PostAsync($"/admin/lojas/{loja.LojaId}/dono/senha", null);
+
+        Assert.Equal(HttpStatusCode.OK, r.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, porDono.StatusCode);
+        var nova = (await r.Content.ReadFromJsonAsync<SenhaNovaResposta>(ApiFixture.Json))!;
+        Assert.Equal(loja.EmailDono, nova.Email);
+        Assert.True(nova.Senha.Length >= 8);
+        var antiga = await api.Fabrica.CreateClient().PostAsJsonAsync("/auth/login", new { email = loja.EmailDono, senha = LojaDeTeste.Senha });
+        Assert.Equal(HttpStatusCode.Unauthorized, antiga.StatusCode);
+        await api.LogarAsync(loja.EmailDono, nova.Senha);
+    }
+
+    [FactComBanco]
     public async Task Trocar_o_valor_vale_para_as_proximas_mensalidades()
     {
         var loja = await LojaDeTeste.CriarAsync(api.Conexao);

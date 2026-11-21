@@ -402,6 +402,7 @@ export interface DadosLoja {
 export const admin = {
   criarLoja: (l: NovaLojaPedido) => api.post<{ loja: LojaAdmin; donoEmail: string; senhaGerada: string | null }>('/admin/lojas', l),
   editarLoja: (id: string, d: DadosLoja) => api.put<LojaAdmin>(`/admin/lojas/${id}`, d),
+  senhaNovaDono: (id: string) => api.post<{ email: string; senha: string }>(`/admin/lojas/${id}/dono/senha`),
   editarDono: (id: string, nome: string, email: string) => api.put<LojaAdmin>(`/admin/lojas/${id}/dono`, { nome, email }),
   lojas: () => api.get<LojaAdmin[]>('/admin/lojas'),
   mensalidades: (lojaId: string) => api.get<MensalidadeAdmin[]>(`/admin/lojas/${lojaId}/mensalidades`),
