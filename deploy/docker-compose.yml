@@ -30,6 +30,13 @@ services:
       Jwt__Chave: ${JWT_CHAVE:?defina JWT_CHAVE no deploy/.env}
       Banco__MigrarAoIniciar: "true"
       Arquivos__Pasta: /app/arquivos
+      # Endereço público (vai nos links de "esqueci a senha") e servidor de e-mail. Vazio: e-mail desligado.
+      Site__Endereco: ${SITE_ENDERECO:-}
+      Email__Servidor: ${EMAIL_SERVIDOR:-}
+      Email__Porta: ${EMAIL_PORTA:-587}
+      Email__Usuario: ${EMAIL_USUARIO:-}
+      Email__Senha: ${EMAIL_SENHA:-}
+      Email__Remetente: ${EMAIL_REMETENTE:-}
     volumes:
       - arquivos:/app/arquivos   # fotos dos produtos
     depends_on:

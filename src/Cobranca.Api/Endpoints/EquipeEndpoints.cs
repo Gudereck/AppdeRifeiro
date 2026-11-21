@@ -8,6 +8,7 @@ namespace Cobranca.Api.Endpoints;
 
 public record VendedorPedido(string Nome, string Email, string Senha);
 public record ExpedientePedido(TimeOnly InicioExpediente, TimeOnly FimExpediente, double? PartidaLatitude, double? PartidaLongitude, string? PartidaEndereco);
+public record NovaSenhaPedido(string NovaSenha);
 public record ConfiguracaoLojaPedido(bool MultaEJurosAtivos, decimal PercentualMulta, decimal PercentualJurosMensal, int MinutosPorVisita);
 
 /// <summary>Seção 2 (equipe) e configurações da loja. Só o dono.</summary>
@@ -45,6 +46,14 @@ public static class EquipeEndpoints
                 if (pedido.PartidaLatitude is { } lat && pedido.PartidaLongitude is { } lng)
                     u.DefinirPartida(lat, lng, pedido.PartidaEndereco);
             }, ct));
+
+        // O vendedor esqueceu a senha e não tem e-mail à mão: o dono define uma nova e passa para ele.
+        g.MapPost("/usuarios/{id:guid}/senha", async (Guid id, NovaSenhaPedido pedido, UsuarioLogado eu, CobrancaDbContext db, CancellationToken ct) =>
+        {
+            if (id == eu.Id) return Respostas.Regra("RN-06", "Para trocar a sua própria senha, use \"Minha conta\".");
+            if (AutenticacaoEndpoints.ValidarNova(pedido.NovaSenha) is { } invalida) return invalida;
+            return await AlterarUsuario(db, id, u => u.AlterarSenha(Senhas.GerarHash(pedido.NovaSenha)), ct);
+        });
 
         // RN-07: desativado não loga, mas o histórico fica. O dono não desativa a si mesmo.
         g.MapPost("/usuarios/{id:guid}/desativar", (Guid id, UsuarioLogado eu, CobrancaDbContext db, CancellationToken ct) =>

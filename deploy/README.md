@@ -60,9 +60,49 @@ docker compose exec -it api dotnet Cobranca.Api.dll criar-loja \
 ```
 
 Opcionais: `--dias-teste 30` (período de teste) e `--valor-plano 149.90` (mensalidade).
-Depois o dono entra com esse e-mail e cadastra os vendedores pela API (`POST /usuarios`).
+Depois o dono entra com esse e-mail e cadastra os vendedores na aba Vendedores.
 
-## 3. Rotina
+## 3. Sua conta de administrador
+
+O painel de administrador mostra todas as lojas e as mensalidades delas. Só quem entra com uma conta de administrador vê esse painel. Donos e vendedores nunca o veem.
+
+```bash
+cd ~/cobranca/deploy
+docker compose exec -it api dotnet Cobranca.Api.dll criar-admin --nome "Seu Nome" --email voce@exemplo.com
+```
+
+Depois entre no sistema com esse e-mail. O e-mail do administrador não pode ser o mesmo de um dono ou vendedor.
+
+**Mensalidades.** No dia 1º de cada mês, o sistema cria sozinho a mensalidade de cada loja, com vencimento no dia escolhido para a loja.
+A cobrança é manual: você recebe por Pix ou boleto e clica em **Registrar pagamento** no painel.
+Mensalidade vencida e não paga deixa a loja **atrasada**: a equipe continua cobrando, mas não registra vendas novas.
+Em **Detalhes**, você vê o histórico, desfaz um pagamento registrado por engano e cancela ou reativa a loja.
+Para mudar o valor, clique no valor da mensalidade (vale a partir da próxima gerada).
+
+## 4. E-mail para "esqueci a senha"
+
+Sem e-mail configurado, o link de "esqueci a senha" não é enviado. Até lá, o dono pode definir uma senha nova para um vendedor na aba Vendedores. Para qualquer conta, você também pode trocar a senha na VPS:
+
+```bash
+docker compose exec -it api dotnet Cobranca.Api.dll redefinir-senha --email pessoa@exemplo.com
+```
+
+Para ligar o e-mail, preencha no `deploy/.env`:
+
+```bash
+SITE_ENDERECO=http://IP-DA-VPS        # ou https://app.seudominio.com.br; vai no link do e-mail
+EMAIL_SERVIDOR=smtp.gmail.com
+EMAIL_PORTA=587
+EMAIL_USUARIO=sua-conta@gmail.com
+EMAIL_SENHA=senha-de-app               # no Gmail: Conta Google > Segurança > Senhas de app
+EMAIL_REMETENTE=sua-conta@gmail.com
+```
+
+Depois rode `docker compose up -d` para valer. Qualquer serviço de envio com SMTP funciona: Gmail, Brevo, Zoho, Amazon SES.
+Para não cair no spam, o ideal é um serviço de envio com o seu domínio. Com o Gmail funciona, mas para poucos envios por dia.
+Se o `.env` foi criado antes desta versão, as linhas acima não estão nele: acrescente-as no fim do arquivo.
+
+## 5. Rotina
 
 ```bash
 cd ~/cobranca/deploy

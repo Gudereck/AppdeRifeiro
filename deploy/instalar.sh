@@ -17,6 +17,16 @@ JWT_CHAVE=$(openssl rand -hex 32)
 ENDERECO_SITE=:80
 PORTA_HTTP=80
 PORTA_HTTPS=443
+
+# Endereço que vai nos links dos e-mails. Com domínio, troque por https://app.seudominio.com.br
+SITE_ENDERECO=http://$(curl -4 -fsS https://ifconfig.me 2>/dev/null || hostname -I | awk '{print $1}')
+
+# E-mail para "esqueci a senha" (veja deploy/README.md). Vazio: e-mail desligado.
+EMAIL_SERVIDOR=
+EMAIL_PORTA=587
+EMAIL_USUARIO=
+EMAIL_SENHA=
+EMAIL_REMETENTE=
 CONF
 fi
 

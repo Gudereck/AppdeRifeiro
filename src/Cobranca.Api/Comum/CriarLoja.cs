@@ -59,7 +59,7 @@ public static class CriarLoja
         }
     }
 
-    private static Dictionary<string, string> Ler(string[] args)
+    internal static Dictionary<string, string> Ler(string[] args)
     {
         var opcoes = new Dictionary<string, string>();
         for (var i = 0; i < args.Length - 1; i++)
@@ -67,10 +67,10 @@ public static class CriarLoja
         return opcoes;
     }
 
-    private static string PedirSenha()
+    internal static string PedirSenha()
     {
         if (Console.IsInputRedirected) return Console.ReadLine() ?? "";
-        Console.Write("Senha do dono: ");
+        Console.Write("Senha: ");
         var senha = new System.Text.StringBuilder();
         while (true)
         {

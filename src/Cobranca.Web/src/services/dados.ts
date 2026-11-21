@@ -24,7 +24,7 @@ interface UsuarioApi {
   lojaId: string;
   nome: string;
   email: string;
-  perfil: Exclude<PerfilUsuario, 'Admin'>;
+  perfil: PerfilUsuario;
   ativo: boolean;
   inicioExpediente: string; // "08:00:00"
   fimExpediente: string;
@@ -211,9 +211,10 @@ function paraVenda(v: VendaApi, lojaId: string): Venda {
 
 // ---------------------------------------------------------------- Sessão e carga
 
+/** Loja vem nula para o administrador do sistema (ele não pertence a nenhuma loja). */
 export interface Sessao {
   usuario: Usuario;
-  loja: Loja;
+  loja: Loja | null;
 }
 
 export interface Dados {
@@ -227,17 +228,17 @@ export interface Dados {
 }
 
 export async function entrar(email: string, senha: string): Promise<{ token: string; sessao: Sessao }> {
-  const r = await api.post<{ token: string; usuario: UsuarioApi; loja: LojaApi }>('/auth/login', { email, senha });
-  return { token: r.token, sessao: { usuario: paraUsuario(r.usuario), loja: paraLoja(r.loja) } };
+  const r = await api.post<{ token: string; usuario: UsuarioApi; loja: LojaApi | null }>('/auth/login', { email, senha });
+  return { token: r.token, sessao: { usuario: paraUsuario(r.usuario), loja: r.loja && paraLoja(r.loja) } };
 }
 
 export async function lerSessao(): Promise<Sessao> {
-  const r = await api.get<{ usuario: UsuarioApi; loja: LojaApi }>('/eu');
-  return { usuario: paraUsuario(r.usuario), loja: paraLoja(r.loja) };
+  const r = await api.get<{ usuario: UsuarioApi; loja: LojaApi | null }>('/eu');
+  return { usuario: paraUsuario(r.usuario), loja: r.loja && paraLoja(r.loja) };
 }
 
 /** Tudo o que as telas mostram. O vendedor só recebe os clientes e vendas dele (a API filtra). */
-export async function carregar(sessao: Sessao): Promise<Dados> {
+export async function carregar(sessao: Sessao & { loja: Loja }): Promise<Dados> {
   const { loja, usuario } = sessao;
   const dono = usuario.perfil === 'Dono';
   const [produtosApi, clientes, vendas, categorias, usuarios] = await Promise.all([
@@ -315,6 +316,12 @@ export const acoes = {
   alterarFoto: (id: string, foto: string | undefined) =>
     foto ? api.post(`/produtos/${id}/foto`, { dataUrl: foto }) : api.delete(`/produtos/${id}/foto`),
 
+  // ---- Conta
+  trocarSenha: (senhaAtual: string, novaSenha: string) => api.post('/eu/senha', { senhaAtual, novaSenha }),
+  esqueciSenha: (email: string) => api.post<{ mensagem: string }>('/auth/esqueci-senha', { email }),
+  redefinirSenha: (codigo: string, novaSenha: string) => api.post<{ email: string }>('/auth/redefinir-senha', { codigo, novaSenha }),
+  definirSenhaVendedor: (id: string, novaSenha: string) => api.post(`/usuarios/${id}/senha`, { novaSenha }),
+
   salvarConfiguracoes: (l: Loja) =>
     api.put('/loja/configuracoes', {
       multaEJurosAtivos: l.multaEJurosAtivos,
@@ -334,3 +341,45 @@ async function idDaCategoria(dados: Dados, nome: string): Promise<string | null>
   dados.categorias.push(nova);
   return nova.id;
 }
+
+// ---------------------------------------------------------------- Administrador do sistema
+
+export interface MensalidadeAdmin {
+  id: string;
+  competencia: string; // YYYY-MM-01
+  vencimento: string;
+  valor: number;
+  pagaEm: string | null;
+  atrasada: boolean;
+}
+
+export interface LojaAdmin {
+  id: string;
+  nomeFantasia: string;
+  cidade: string;
+  uf: string;
+  documento: string;
+  criadaEm: string;
+  situacao: StatusAssinatura;
+  valorMensal: number;
+  diaVencimento: number;
+  fimTeste: string;
+  canceladaEm: string | null;
+  proximaMensalidade: MensalidadeAdmin | null;
+  mensalidadesEmAtraso: number;
+  valorEmAtraso: number;
+  ultimoPagamento: string | null;
+  donoNome: string | null;
+  donoEmail: string | null;
+  vendedores: number;
+}
+
+export const admin = {
+  lojas: () => api.get<LojaAdmin[]>('/admin/lojas'),
+  mensalidades: (lojaId: string) => api.get<MensalidadeAdmin[]>(`/admin/lojas/${lojaId}/mensalidades`),
+  pagar: (mensalidadeId: string, pagaEm?: string) => api.post(`/admin/mensalidades/${mensalidadeId}/pagamento`, { pagaEm }),
+  desfazerPagamento: (mensalidadeId: string) => api.delete(`/admin/mensalidades/${mensalidadeId}/pagamento`),
+  cancelar: (lojaId: string) => api.post(`/admin/lojas/${lojaId}/cancelar`),
+  reativar: (lojaId: string) => api.post(`/admin/lojas/${lojaId}/reativar`),
+  alterarValor: (lojaId: string, valorMensal: number) => api.put(`/admin/lojas/${lojaId}/plano`, { valorMensal }),
+};

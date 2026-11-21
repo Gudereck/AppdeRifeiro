@@ -8,6 +8,8 @@ using Cobranca.Domain.Entidades;
 using Cobranca.Infrastructure.Dados;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
@@ -73,6 +75,8 @@ public class ApiFixture : IAsyncLifetime
 {
     public string Conexao { get; private set; } = "";
     public WebApplicationFactory<Program> Fabrica { get; private set; } = null!;
+    /// <summary>E-mails que a API "enviou" (nos testes nada sai de verdade).</summary>
+    public CaixaDeEmails Emails { get; } = new();
 
     public async Task InitializeAsync()
     {
@@ -84,8 +88,17 @@ public class ApiFixture : IAsyncLifetime
         if ((Environment.GetEnvironmentVariable("Jwt__Chave") ?? "").Length < 32)
             Environment.SetEnvironmentVariable("Jwt__Chave", "chave-apenas-para-os-testes-de-integracao-0123456789");
 
+        // Os testes fazem dezenas de logins seguidos do mesmo "IP".
+        Environment.SetEnvironmentVariable("Limites__LoginsPorMinuto", "100000");
+        Environment.SetEnvironmentVariable("Limites__PedidosDeContaPor15Min", "100000");
+        Environment.SetEnvironmentVariable("Site__Endereco", "https://app.teste");
+
         await using (var db = Banco.Contexto(Conexao)) await db.Database.MigrateAsync();
-        Fabrica = new WebApplicationFactory<Program>().WithWebHostBuilder(b => b.UseEnvironment("Testes"));
+        Fabrica = new WebApplicationFactory<Program>().WithWebHostBuilder(b =>
+        {
+            b.UseEnvironment("Testes");
+            b.ConfigureTestServices(s => s.AddSingleton<IEnviadorEmail>(Emails));
+        });
     }
 
     public async Task DisposeAsync()
@@ -138,7 +151,11 @@ public class LojaDeTeste
             SituacaoAssinatura.EmTeste => new Assinatura(loja.Id, plano.Id, hoje, 30, 10),
             _ => new Assinatura(loja.Id, plano.Id, hoje.AddMonths(-2), 0, 1),
         };
-        if (situacao == SituacaoAssinatura.Atrasada) assinatura.GerarMensalidade(hoje.AddMonths(-1).Year, hoje.AddMonths(-1).Month, 100m);
+        // Em dia: todas as mensalidades até hoje pagas. Atrasada: as mesmas, mas sem pagar.
+        var mensalidades = situacao == SituacaoAssinatura.EmTeste ? [] : assinatura.GerarMensalidadesAte(hoje, 100m);
+        if (situacao == SituacaoAssinatura.Ativa) foreach (var m in mensalidades) m.RegistrarPagamento(hoje);
+        if (situacao == SituacaoAssinatura.Atrasada && !mensalidades.Any(m => m.EstaAtrasada(hoje)))
+            throw new InvalidOperationException("Cenário de teste sem mensalidade vencida.");
         if (situacao == SituacaoAssinatura.Cancelada) assinatura.Cancelar(DateTime.UtcNow);
 
         var hash = Senhas.GerarHash(Senha);
@@ -171,5 +188,23 @@ public class LojaDeTeste
         var itens = new List<object> { new { produtoId = PanelaId, quantidade = panelas } };
         if (toalhas > 0) itens.Add(new { produtoId = ToalhaId, quantidade = toalhas });
         return new { id, clienteId = clienteId ?? ClienteId, itens, entrada, frequencia = "Mensal", quantidadeParcelas = parcelas };
+    }
+}
+
+public record EmailEnviado(string Para, string Assunto, string Texto);
+
+public class CaixaDeEmails : IEnviadorEmail
+{
+    private readonly List<EmailEnviado> _enviados = [];
+
+    public Task<bool> EnviarAsync(string para, string nome, string assunto, string texto, CancellationToken ct)
+    {
+        lock (_enviados) _enviados.Add(new EmailEnviado(para, assunto, texto));
+        return Task.FromResult(true);
+    }
+
+    public EmailEnviado? UltimoPara(string email)
+    {
+        lock (_enviados) return _enviados.LastOrDefault(e => e.Para == email);
     }
 }

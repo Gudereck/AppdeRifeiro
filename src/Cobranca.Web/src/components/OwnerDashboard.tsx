@@ -21,6 +21,7 @@ import {
   Settings,
   ShieldAlert,
   ShoppingBag,
+  UserRound,
   Users,
   Wallet,
   Wrench,
@@ -39,6 +40,9 @@ import { dataEmBrasilia, dataPorExtenso, diasEntre, plural, quandoRelativo, saud
 import { reduzirFoto } from '../services/imagem';
 import type { AvisoEstoque, NovaVenda as PedidoVenda } from '../services/dados';
 import { NovaVenda } from './NovaVenda';
+import { Campo, classeCampo, Folha } from './Folha';
+import { acoes } from '../services/dados';
+import { ErroApi } from '../services/api';
 
 // Os códigos RN-xx ficam só nos comentários: a tela fala a língua do dono da loja.
 
@@ -58,6 +62,8 @@ interface OwnerDashboardProps {
   onAlternarAtivoProduto: (produtoId: string) => void;
   onAlterarPrecoProduto: (produtoId: string, novoPreco: number) => void;
   onAlternarAtivoUsuario: (usuarioId: string) => void;
+  /** Devolve a mensagem de erro, ou null se definiu. */
+  onDefinirSenhaVendedor: (vendedorId: string, novaSenha: string) => Promise<string | null>;
   /** Devolve a mensagem de erro, ou null se cadastrou. */
   onCriarVendedor: (nome: string, email: string, senha: string) => Promise<string | null>;
   onAtualizarLoja: (parcial: Partial<Loja>) => void;
@@ -150,6 +156,7 @@ export const OwnerDashboard: React.FC<OwnerDashboardProps> = ({
   onAlterarPrecoProduto,
   onAlternarAtivoUsuario,
   onCriarVendedor,
+  onDefinirSenhaVendedor,
   onAtualizarLoja,
   onAlterarFotoProduto,
   usuarioNome,
@@ -727,6 +734,11 @@ export const OwnerDashboard: React.FC<OwnerDashboardProps> = ({
                       >
                         {v.ativo ? 'Desativar acesso' : 'Reativar acesso'}
                       </button>
+                      {v.ativo && (
+                        <div className="mt-3">
+                          <SenhaDoVendedor vendedor={v} onDefinir={onDefinirSenhaVendedor} />
+                        </div>
+                      )}
                     </div>
                   );
                 })}
@@ -1013,10 +1025,21 @@ function Indicador(props: {
   );
 }
 
+/** Nome de quem está logado (abre "Minha conta", com a troca de senha) e o botão de sair. */
 export function BotaoSair({ nome, onSair }: { nome: string; onSair: () => void }) {
+  const [conta, setConta] = useState(false);
   return (
     <div className="flex items-center gap-2">
-      <span className="hidden max-w-[12rem] truncate text-sm font-medium text-slate-700 md:block">{nome}</span>
+      <button
+        type="button"
+        onClick={() => setConta(true)}
+        title="Minha conta"
+        className="btn-tactile inline-flex max-w-[12rem] items-center gap-1.5 rounded-lg px-2 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-100"
+      >
+        <UserRound className="h-4 w-4 shrink-0" />
+        <span className="hidden truncate md:inline">{nome}</span>
+        <span className="sr-only md:hidden">Minha conta</span>
+      </button>
       <button
         type="button"
         onClick={onSair}
@@ -1024,7 +1047,112 @@ export function BotaoSair({ nome, onSair }: { nome: string; onSair: () => void }
       >
         <LogOut className="h-4 w-4" /> Sair
       </button>
+      {conta && <MinhaConta nome={nome} onFechar={() => setConta(false)} />}
     </div>
+  );
+}
+
+/** RN-06: troca da própria senha. Pede a atual, para um celular esquecido aberto não bastar. */
+function MinhaConta({ nome, onFechar }: { nome: string; onFechar: () => void }) {
+  const [atual, setAtual] = useState('');
+  const [nova, setNova] = useState('');
+  const [confirmacao, setConfirmacao] = useState('');
+  const [erro, setErro] = useState<string | null>(null);
+  const [pronto, setPronto] = useState(false);
+  const [salvando, setSalvando] = useState(false);
+
+  const salvar = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (salvando) return;
+    if (!atual) return setErro('Digite a sua senha atual.');
+    if (nova.length < 8) return setErro('A senha nova precisa ter pelo menos 8 caracteres.');
+    if (nova !== confirmacao) return setErro('As duas senhas novas não são iguais.');
+    setSalvando(true);
+    try {
+      await acoes.trocarSenha(atual, nova);
+      setPronto(true);
+    } catch (x) {
+      setErro(x instanceof ErroApi ? x.message : 'Não foi possível trocar a senha. Tente de novo.');
+    } finally {
+      setSalvando(false);
+    }
+  };
+
+  return (
+    <Folha titulo="Minha conta" subtitulo={nome} onFechar={onFechar} largura="max-w-md">
+      {pronto ? (
+        <div className="space-y-4 p-5">
+          <p className="flex items-center gap-2 font-semibold text-emerald-700">
+            <CheckCircle2 className="h-5 w-5" /> Senha trocada. Use a nova no próximo login.
+          </p>
+          <button type="button" onClick={onFechar} className="btn-tactile w-full rounded-xl bg-emerald-600 py-3 text-sm font-semibold text-white hover:bg-emerald-700">
+            Fechar
+          </button>
+        </div>
+      ) : (
+        <form onSubmit={salvar} className="space-y-4 p-5">
+          <h3 className="font-bold text-slate-900">Trocar senha</h3>
+          <Campo rotulo="Senha atual">
+            <input type="password" autoComplete="current-password" value={atual} onChange={(e) => { setAtual(e.target.value); setErro(null); }} className={classeCampo} />
+          </Campo>
+          <Campo rotulo="Senha nova" dica="Pelo menos 8 caracteres.">
+            <input type="password" autoComplete="new-password" value={nova} onChange={(e) => { setNova(e.target.value); setErro(null); }} className={classeCampo} />
+          </Campo>
+          <Campo rotulo="Repita a senha nova">
+            <input type="password" autoComplete="new-password" value={confirmacao} onChange={(e) => { setConfirmacao(e.target.value); setErro(null); }} className={classeCampo} />
+          </Campo>
+          {erro && <p role="alert" className="text-sm font-medium text-red-700">{erro}</p>}
+          <button type="submit" disabled={salvando} className="btn-tactile w-full rounded-xl bg-emerald-600 py-3 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-70">
+            {salvando ? 'Salvando…' : 'Trocar senha'}
+          </button>
+        </form>
+      )}
+    </Folha>
+  );
+}
+
+/** O vendedor esqueceu a senha: o dono define uma nova e passa para ele. */
+function SenhaDoVendedor({ vendedor, onDefinir }: { vendedor: Usuario; onDefinir: OwnerDashboardProps['onDefinirSenhaVendedor'] }) {
+  const [aberto, setAberto] = useState(false);
+  const [senha, setSenha] = useState('');
+  const [erro, setErro] = useState<string | null>(null);
+  const [feito, setFeito] = useState(false);
+
+  if (!aberto)
+    return (
+      <button type="button" onClick={() => { setAberto(true); setFeito(false); }} className="text-sm font-semibold text-slate-600 hover:text-slate-900 hover:underline">
+        {feito ? 'Senha definida ✓' : 'Definir senha nova'}
+      </button>
+    );
+
+  const salvar = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (senha.length < 8) return setErro('Pelo menos 8 caracteres.');
+    const falha = await onDefinir(vendedor.id, senha);
+    if (falha) return setErro(falha);
+    setSenha('');
+    setFeito(true);
+    setAberto(false);
+  };
+
+  return (
+    <form onSubmit={salvar} className="flex w-full flex-col gap-2">
+      <input
+        value={senha}
+        onChange={(e) => { setSenha(e.target.value); setErro(null); }}
+        type="text"
+        autoComplete="off"
+        placeholder="Senha nova (mínimo 8)"
+        aria-label={`Senha nova para ${vendedor.nome}`}
+        className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20"
+      />
+      {erro && <p className="text-sm font-medium text-red-700">{erro}</p>}
+      <div className="flex gap-2">
+        <button type="submit" className="btn-tactile flex-1 rounded-lg bg-emerald-600 py-1.5 text-sm font-semibold text-white hover:bg-emerald-700">Salvar</button>
+        <button type="button" onClick={() => setAberto(false)} className="btn-tactile flex-1 rounded-lg border border-slate-300 py-1.5 text-sm font-semibold text-slate-700">Cancelar</button>
+      </div>
+      <p className="text-xs text-slate-500">Passe a senha para o vendedor. Ele pode trocar depois em "Minha conta".</p>
+    </form>
   );
 }
 
@@ -1233,7 +1361,7 @@ function AbaProdutos(props: {
                 {props.paraRepor.map((p) => p.nome).join(', ')}
               </p>
               <p className="text-amber-800">
-                O estoque pode ficar negativo porque os vendedores vendem sem internet e só avisam o sistema depois.
+                O estoque pode ficar negativo: a venda não é barrada quando falta produto, para o vendedor não perder o cliente.
               </p>
             </div>
           </div>

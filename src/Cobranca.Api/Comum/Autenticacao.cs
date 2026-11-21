@@ -22,6 +22,13 @@ public static class Politicas
 {
     /// <summary>Só o dono da loja (catálogo, estoque, equipe).</summary>
     public const string Dono = "Dono";
+    /// <summary>Administrador do sistema: lojas e mensalidades. Não enxerga dados de dentro das lojas.</summary>
+    public const string Admin = "Admin";
+    /// <summary>Qualquer pessoa logada, inclusive o administrador (ex.: trocar a própria senha).</summary>
+    public const string Logado = "Logado";
+
+    /// <summary>Perfil gravado no token do administrador (os da loja são os nomes de <see cref="PerfilUsuario"/>).</summary>
+    public const string PerfilAdmin = "Admin";
 }
 
 public class OpcoesJwt
@@ -44,8 +51,9 @@ public class UsuarioLogado(IHttpContextAccessor http)
     public Guid Id => Ler(Claims.Usuario);
     public Guid LojaId => Ler(Claims.Loja);
     public PerfilUsuario Perfil => Enum.TryParse<PerfilUsuario>(Principal.FindFirstValue(Claims.Perfil), out var p) ? p : PerfilUsuario.Vendedor;
-    public bool EhDono => Perfil == PerfilUsuario.Dono;
-    public bool EhVendedor => !EhDono;
+    public bool EhAdmin => Principal.FindFirstValue(Claims.Perfil) == Politicas.PerfilAdmin;
+    public bool EhDono => !EhAdmin && Perfil == PerfilUsuario.Dono;
+    public bool EhVendedor => !EhAdmin && !EhDono;
 }
 
 /// <summary>RN-02: a loja de toda consulta vem do token (antes vinha do header X-Loja-Id).</summary>
@@ -62,6 +70,9 @@ public static class Senhas
 
     public const int TamanhoMinimo = 8;
 
+    /// <summary>Conferido quando o e-mail não existe, para a resposta demorar o mesmo e não revelar quem tem conta.</summary>
+    public static readonly string HashFalso = GerarHash(Guid.NewGuid().ToString());
+
     public static string GerarHash(string senha) => Hasher.HashPassword(Ninguem, senha);
 
     public static bool Confere(string hash, string senha)
@@ -73,7 +84,12 @@ public static class Senhas
 
 public class EmissorDeToken(OpcoesJwt opcoes, TimeProvider relogio)
 {
-    public (string token, DateTime expiraEm) Emitir(Usuario u)
+    public (string token, DateTime expiraEm) Emitir(Usuario u) => Emitir(u.Id, u.LojaId, u.Perfil.ToString(), u.Nome);
+
+    /// <summary>O administrador não tem loja: as consultas filtradas por loja não devolvem nada para ele.</summary>
+    public (string token, DateTime expiraEm) Emitir(Administrador a) => Emitir(a.Id, Guid.Empty, Politicas.PerfilAdmin, a.Nome);
+
+    private (string token, DateTime expiraEm) Emitir(Guid id, Guid lojaId, string perfil, string nome)
     {
         var expiraEm = relogio.GetUtcNow().UtcDateTime.AddHours(opcoes.HorasDeValidade);
         var token = new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
@@ -83,10 +99,10 @@ public class EmissorDeToken(OpcoesJwt opcoes, TimeProvider relogio)
             Expires = expiraEm,
             Claims = new Dictionary<string, object>
             {
-                [Claims.Usuario] = u.Id.ToString(),
-                [Claims.Loja] = u.LojaId.ToString(),
-                [Claims.Perfil] = u.Perfil.ToString(),
-                [Claims.Nome] = u.Nome,
+                [Claims.Usuario] = id.ToString(),
+                [Claims.Loja] = lojaId.ToString(),
+                [Claims.Perfil] = perfil,
+                [Claims.Nome] = nome,
             },
             SigningCredentials = new SigningCredentials(opcoes.ChaveDeAssinatura(), SecurityAlgorithms.HmacSha256),
         });

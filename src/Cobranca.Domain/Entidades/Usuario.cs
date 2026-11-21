@@ -46,6 +46,13 @@ public class Usuario : EntidadeDaLoja
         PartidaEndereco = descricao;
     }
 
+    /// <summary>RN-06: recebe o hash da senha nova, nunca a senha.</summary>
+    public void AlterarSenha(string senhaHash)
+    {
+        Exigir(!string.IsNullOrWhiteSpace(senhaHash), "RN-06", "A senha é obrigatória.");
+        SenhaHash = senhaHash;
+    }
+
     public void Desativar() => Ativo = false;
     public void Reativar() => Ativo = true;
 }

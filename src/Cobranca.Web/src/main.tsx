@@ -2,12 +2,13 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import ReactDOM from 'react-dom/client';
 import { AlertCircle, CheckCircle2, Loader2, X } from 'lucide-react';
 import './index.css';
+import { AdminPanel } from './components/AdminPanel';
 import { LoginScreen } from './components/LoginScreen';
 import { OwnerDashboard } from './components/OwnerDashboard';
 import { PaymentDrawer } from './components/PaymentDrawer';
 import { VendedorApp } from './components/VendedorApp';
 import { ErroApi, hojeEmBrasilia, quandoPerderSessao, token } from './services/api';
-import { acoes, carregar, Dados, entrar, lerSessao, Sessao } from './services/dados';
+import { acoes, admin, carregar, Dados, entrar, lerSessao, LojaAdmin, Sessao } from './services/dados';
 import type { Cliente, Loja, Parcela, Venda } from './types/domain';
 
 type Aviso = { tipo: 'erro' | 'ok'; texto: string } | null;
@@ -19,6 +20,7 @@ function App() {
   // undefined = ainda conferindo o login guardado; null = precisa entrar
   const [sessao, setSessao] = useState<Sessao | null | undefined>(() => (token.ler() ? undefined : null));
   const [dados, setDados] = useState<Dados | null>(null);
+  const [lojasAdmin, setLojasAdmin] = useState<LojaAdmin[] | null>(null);
   const [aviso, setAviso] = useState<Aviso>(null);
   const [selecao, setSelecao] = useState<{ parcela: Parcela; venda: Venda; cliente: Cliente } | null>(null);
 
@@ -26,6 +28,7 @@ function App() {
     token.gravar(null);
     setSelecao(null);
     setDados(null);
+    setLojasAdmin(null);
     setSessao(null);
   }, []);
 
@@ -41,9 +44,10 @@ function App() {
     if (!sessao) return;
     try {
       // A situação da loja pode mudar (ex.: mensalidade atrasou), então a sessão também é relida.
-      const [nova, d] = await Promise.all([lerSessao(), carregar(sessao)]);
+      const nova = await lerSessao();
+      if (nova.loja) setDados(await carregar({ ...nova, loja: nova.loja }));
+      else setLojasAdmin(await admin.lojas()); // administrador do sistema
       setSessao(nova);
-      setDados(d);
       setHoje(hojeEmBrasilia());
     } catch (e) {
       setAviso({ tipo: 'erro', texto: mensagem(e) });
@@ -87,7 +91,7 @@ function App() {
   // Configurações da loja: a tela muda na hora e a API recebe depois de uma pausa na digitação.
   const espera = useRef<number>();
   const atualizarLoja = (parcial: Partial<Loja>) => {
-    if (!sessao) return;
+    if (!sessao?.loja) return;
     const loja = { ...sessao.loja, ...parcial };
     setSessao({ ...sessao, loja });
     window.clearTimeout(espera.current);
@@ -107,14 +111,41 @@ function App() {
             return mensagem(e);
           }
         }}
+        onEsqueci={async (email) => {
+          try {
+            return { ok: true, mensagem: (await acoes.esqueciSenha(email)).mensagem };
+          } catch (e) {
+            return { ok: false, mensagem: mensagem(e) };
+          }
+        }}
+        onRedefinir={async (codigo, novaSenha) => {
+          try {
+            await acoes.redefinirSenha(codigo, novaSenha);
+            return null;
+          } catch (e) {
+            return mensagem(e);
+          }
+        }}
       />
     );
   }
 
-  if (sessao === undefined || dados === null) return <Carregando />;
-
+  if (sessao === undefined) return <Carregando />;
   const { usuario, loja } = sessao;
   const avisoNaTela = aviso && <Faixa aviso={aviso} onFechar={() => setAviso(null)} />;
+
+  // Administrador do sistema: só lojas e mensalidades.
+  if (usuario.perfil === 'Admin') {
+    if (lojasAdmin === null) return <Carregando />;
+    return (
+      <>
+        <AdminPanel lojas={lojasAdmin} hoje={hoje} usuarioNome={usuario.nome} onSair={sair} executar={executar} />
+        {avisoNaTela}
+      </>
+    );
+  }
+
+  if (dados === null || loja === null) return <Carregando />;
 
   const gaveta = (
     <PaymentDrawer
@@ -182,6 +213,7 @@ function App() {
         onAlterarPrecoProduto={(id, preco) => executar(() => acoes.alterarPreco(dados, id, preco))}
         onAlterarFotoProduto={(id, fotoUrl) => executar(() => acoes.alterarFoto(id, fotoUrl))}
         onAlternarAtivoUsuario={(id) => executar(() => acoes.alternarUsuario(usuarioPorId(id)))}
+        onDefinirSenhaVendedor={(id, novaSenha) => executar(() => acoes.definirSenhaVendedor(id, novaSenha), 'Senha do vendedor definida.')}
         onCriarVendedor={(nome, email, senha) => executar(() => acoes.criarVendedor(nome, email, senha), 'Vendedor cadastrado.')}
         onAtualizarLoja={atualizarLoja}
       />

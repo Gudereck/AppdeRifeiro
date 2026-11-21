@@ -1,17 +1,18 @@
 import React, { useState } from 'react';
-import { AlertTriangle, Building2, CheckCircle2, Clock, FlaskConical, Search, Wallet, XCircle } from 'lucide-react';
-import { Loja, StatusAssinatura, Usuario } from '../types/domain';
+import { AlertTriangle, Building2, CheckCircle2, ChevronDown, Clock, FlaskConical, Loader2, Search, Undo2, Wallet, XCircle } from 'lucide-react';
+import { StatusAssinatura } from '../types/domain';
 import { formatarDataCurta, formatarMoeda } from '../services/calculadoraParcelas';
-import { diasEntre, plural, quandoRelativo, somarMeses } from '../services/datas';
+import { diasEntre, plural } from '../services/datas';
+import { admin, LojaAdmin, MensalidadeAdmin } from '../services/dados';
+import { ErroApi } from '../services/api';
 import { BotaoSair } from './OwnerDashboard';
 
 interface AdminPanelProps {
-  lojas: Loja[];
-  usuarios: Usuario[];
+  lojas: LojaAdmin[];
   hoje: string;
   usuarioNome: string;
   onSair: () => void;
-  onAtualizarLoja: (lojaId: string, parcial: Partial<Loja>) => void;
+  executar: (acao: () => Promise<unknown>, sucesso?: string) => Promise<string | null>;
 }
 
 type Filtro = 'todas' | StatusAssinatura;
@@ -23,35 +24,34 @@ const SITUACAO: Record<StatusAssinatura, { rotulo: string; classe: string; icone
   Cancelada: { rotulo: 'Cancelada', classe: 'bg-slate-200 text-slate-700', icone: XCircle },
 };
 
-export const AdminPanel: React.FC<AdminPanelProps> = ({ lojas, usuarios, hoje, usuarioNome, onSair, onAtualizarLoja }) => {
+const mesPorExtenso = (competencia: string) => {
+  const [a, m] = competencia.split('-').map(Number);
+  return new Date(a, m - 1, 1).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
+};
+
+/**
+ * Administração do sistema: lojas e mensalidades. A cobrança é manual: você recebe (Pix, boleto)
+ * e registra aqui. Só quem entra com uma conta de administrador vê esta tela.
+ */
+export const AdminPanel: React.FC<AdminPanelProps> = ({ lojas, hoje, usuarioNome, onSair, executar }) => {
   const [filtro, setFiltro] = useState<Filtro>('todas');
   const [busca, setBusca] = useState('');
 
-  const por = (st: StatusAssinatura) => lojas.filter((l) => l.statusAssinatura === st);
-  const pagantes = lojas.filter((l) => l.statusAssinatura === 'Ativa' || l.statusAssinatura === 'Atrasada');
-  const receitaMensal = pagantes.reduce((s, l) => s + l.valorMensalidade, 0);
-  const emAtraso = por('Atrasada').reduce((s, l) => s + l.valorMensalidade, 0);
+  const por = (st: StatusAssinatura) => lojas.filter((l) => l.situacao === st);
+  const pagantes = lojas.filter((l) => l.situacao === 'Ativa' || l.situacao === 'Atrasada');
+  const receitaMensal = pagantes.reduce((s, l) => s + l.valorMensal, 0);
+  const emAtraso = lojas.reduce((s, l) => s + l.valorEmAtraso, 0);
 
   // Atrasadas primeiro, depois quem vence antes.
   const ordem: Record<StatusAssinatura, number> = { Atrasada: 0, Ativa: 1, EmTeste: 2, Cancelada: 3 };
+  const vencimento = (l: LojaAdmin) => l.proximaMensalidade?.vencimento ?? l.fimTeste;
   const visiveis = lojas
-    .filter((l) => filtro === 'todas' || l.statusAssinatura === filtro)
+    .filter((l) => filtro === 'todas' || l.situacao === filtro)
     .filter((l) => {
       const t = busca.trim().toLowerCase();
-      return !t || l.nome.toLowerCase().includes(t) || l.cidade.toLowerCase().includes(t);
+      return !t || l.nomeFantasia.toLowerCase().includes(t) || l.cidade.toLowerCase().includes(t) || (l.donoEmail ?? '').includes(t);
     })
-    .sort(
-      (a, b) =>
-        ordem[a.statusAssinatura] - ordem[b.statusAssinatura] ||
-        a.vencimentoMensalidade.localeCompare(b.vencimentoMensalidade),
-    );
-
-  const registrarPagamento = (l: Loja) =>
-    onAtualizarLoja(l.id, {
-      statusAssinatura: 'Ativa',
-      ultimoPagamentoMensalidade: hoje,
-      vencimentoMensalidade: somarMeses(l.vencimentoMensalidade, 1),
-    });
+    .sort((a, b) => ordem[a.situacao] - ordem[b.situacao] || vencimento(a).localeCompare(vencimento(b)));
 
   const filtros: { id: Filtro; rotulo: string; qtd: number }[] = [
     { id: 'todas', rotulo: 'Todas', qtd: lojas.length },
@@ -75,7 +75,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ lojas, usuarios, hoje, u
 
       <main className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6">
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <Cartao icone={Wallet} titulo="Receita por mês" valor={formatarMoeda(receitaMensal)} detalhe={`${plural(pagantes.length, 'loja pagante', 'lojas pagantes')}`} />
+          <Cartao icone={Wallet} titulo="Receita por mês" valor={formatarMoeda(receitaMensal)} detalhe={plural(pagantes.length, 'loja pagante', 'lojas pagantes')} />
           <Cartao icone={CheckCircle2} titulo="Em dia" valor={String(por('Ativa').length)} detalhe="mensalidade paga" cor="text-emerald-700" onClick={() => setFiltro('Ativa')} />
           <Cartao icone={Clock} titulo="Atrasadas" valor={String(por('Atrasada').length)} detalhe={`${formatarMoeda(emAtraso)} a receber`} cor="text-red-700" onClick={() => setFiltro('Atrasada')} />
           <Cartao icone={FlaskConical} titulo="Em teste" valor={String(por('EmTeste').length)} detalhe="ainda não pagam" cor="text-sky-800" onClick={() => setFiltro('EmTeste')} />
@@ -103,116 +103,203 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ lojas, usuarios, hoje, u
                 type="search"
                 value={busca}
                 onChange={(e) => setBusca(e.target.value)}
-                placeholder="Buscar loja ou cidade"
+                placeholder="Buscar loja, cidade ou e-mail"
                 className="w-full rounded-lg border border-slate-300 py-2 pl-9 pr-3 text-sm placeholder:text-slate-500 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20"
               />
             </div>
           </div>
 
           {visiveis.length === 0 ? (
-            <p className="px-4 py-12 text-center text-sm text-slate-600">Nenhuma loja neste filtro.</p>
+            <p className="px-4 py-12 text-center text-sm text-slate-600">
+              {lojas.length === 0 ? 'Nenhuma loja cadastrada ainda. Crie a primeira com o comando criar-loja na VPS.' : 'Nenhuma loja neste filtro.'}
+            </p>
           ) : (
             <ul className="divide-y divide-slate-100">
-              {visiveis.map((l) => {
-                const s = SITUACAO[l.statusAssinatura];
-                const Icone = s.icone;
-                const dono = usuarios.find((u) => u.lojaId === l.id && u.perfil === 'Dono');
-                const equipe = usuarios.filter((u) => u.lojaId === l.id && u.perfil === 'Vendedor' && u.ativo).length;
-                const diasAtraso = -diasEntre(hoje, l.vencimentoMensalidade);
-                return (
-                  <li key={l.id} className="flex flex-col gap-4 p-4 lg:flex-row lg:items-center">
-                    <div className="flex min-w-0 flex-1 items-start gap-3">
-                      <span className="hidden h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-600 sm:flex">
-                        <Building2 className="h-5 w-5" />
-                      </span>
-                      <div className="min-w-0">
-                        <p className="font-semibold text-slate-900">{l.nome}</p>
-                        <p className="text-sm text-slate-600">
-                          {l.cidade} · {plural(equipe, 'vendedor', 'vendedores')}
-                        </p>
-                        <p className="truncate text-sm text-slate-600">{dono?.email ?? 'sem dono cadastrado'}</p>
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-x-6 gap-y-2 text-sm sm:grid-cols-4 lg:w-[34rem] lg:shrink-0">
-                      <div>
-                        <p className="text-slate-600">Situação</p>
-                        <span className={`mt-0.5 inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-semibold ${s.classe}`}>
-                          <Icone className="h-3.5 w-3.5" /> {s.rotulo}
-                        </span>
-                      </div>
-                      <div>
-                        <p className="text-slate-600">Mensalidade</p>
-                        <p className="font-semibold text-slate-900 tabular-nums">
-                          {l.valorMensalidade > 0 ? formatarMoeda(l.valorMensalidade) : 'Grátis'}
-                        </p>
-                      </div>
-                      <div>
-                        <p className="text-slate-600">{l.statusAssinatura === 'EmTeste' ? 'Teste acaba' : 'Vencimento'}</p>
-                        <p className={`font-semibold tabular-nums ${l.statusAssinatura === 'Atrasada' ? 'text-red-700' : 'text-slate-900'}`}>
-                          {formatarDataCurta(l.vencimentoMensalidade)}
-                        </p>
-                        <p className="text-xs text-slate-600">
-                          {l.statusAssinatura === 'Atrasada' && diasAtraso > 0
-                            ? `atrasada há ${plural(diasAtraso, 'dia', 'dias')}`
-                            : quandoRelativo(hoje, l.vencimentoMensalidade)}
-                        </p>
-                      </div>
-                      <div>
-                        <p className="text-slate-600">Último pagamento</p>
-                        <p className="font-medium text-slate-900 tabular-nums">
-                          {l.ultimoPagamentoMensalidade ? formatarDataCurta(l.ultimoPagamentoMensalidade) : '—'}
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="flex flex-wrap gap-2 lg:w-44 lg:shrink-0 lg:justify-end">
-                      {(l.statusAssinatura === 'Ativa' || l.statusAssinatura === 'Atrasada') && (
-                        <button
-                          type="button"
-                          onClick={() => registrarPagamento(l)}
-                          className="btn-tactile rounded-lg bg-emerald-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-emerald-700"
-                        >
-                          Registrar pagamento
-                        </button>
-                      )}
-                      <select
-                        aria-label={`Mudar situação de ${l.nome}`}
-                        value={l.statusAssinatura}
-                        onChange={(e) => onAtualizarLoja(l.id, { statusAssinatura: e.target.value as StatusAssinatura })}
-                        className="rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm text-slate-700 focus:border-emerald-600 focus:outline-none"
-                      >
-                        {(Object.keys(SITUACAO) as StatusAssinatura[]).map((st) => (
-                          <option key={st} value={st}>
-                            {SITUACAO[st].rotulo}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  </li>
-                );
-              })}
+              {visiveis.map((l) => (
+                <LinhaLoja key={l.id} loja={l} hoje={hoje} executar={executar} />
+              ))}
             </ul>
           )}
         </div>
 
         <p className="text-sm text-slate-600">
-          Loja <strong>atrasada</strong> continua cobrando os clientes, mas não registra vendas novas. Loja{' '}
-          <strong>cancelada</strong> não consegue entrar no sistema.
+          A mensalidade de cada mês aparece sozinha no dia 1º. Loja <strong>atrasada</strong> continua cobrando os clientes, mas não
+          registra vendas novas. Loja <strong>cancelada</strong> não consegue entrar no sistema; os dados ficam guardados.
         </p>
       </main>
     </div>
   );
 };
 
-function Cartao(props: {
-  icone: typeof Wallet;
-  titulo: string;
-  valor: string;
-  detalhe: string;
-  cor?: string;
-  onClick?: () => void;
-}) {
+function LinhaLoja({ loja: l, hoje, executar }: { loja: LojaAdmin; hoje: string; executar: AdminPanelProps['executar'] }) {
+  const [aberta, setAberta] = useState(false);
+  const [historico, setHistorico] = useState<MensalidadeAdmin[] | null>(null);
+  const [ocupado, setOcupado] = useState(false);
+  const s = SITUACAO[l.situacao];
+  const Icone = s.icone;
+  const prox = l.proximaMensalidade;
+  const dias = prox ? diasEntre(hoje, prox.vencimento) : diasEntre(hoje, l.fimTeste);
+
+  const carregarHistorico = async () => {
+    try {
+      setHistorico(await admin.mensalidades(l.id));
+    } catch (e) {
+      setHistorico([]);
+      if (!(e instanceof ErroApi)) throw e;
+    }
+  };
+
+  const rodar = async (acao: () => Promise<unknown>, sucesso: string) => {
+    setOcupado(true);
+    const falha = await executar(acao, sucesso);
+    setOcupado(false);
+    if (!falha && aberta) await carregarHistorico();
+  };
+
+  const alternar = async () => {
+    const abrir = !aberta;
+    setAberta(abrir);
+    if (abrir) await carregarHistorico();
+  };
+
+  const mudarValor = () => {
+    const texto = window.prompt(`Novo valor da mensalidade de ${l.nomeFantasia} (vale a partir da próxima gerada):`, l.valorMensal.toFixed(2).replace('.', ','));
+    if (texto === null) return;
+    const valor = Number(texto.trim().replace(/\./g, '').replace(',', '.'));
+    if (isNaN(valor) || valor < 0) return window.alert('Digite um valor válido, por exemplo 149,90.');
+    rodar(() => admin.alterarValor(l.id, Math.round(valor * 100) / 100), 'Valor da mensalidade alterado.');
+  };
+
+  return (
+    <li className="p-4">
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-center">
+        <div className="flex min-w-0 flex-1 items-start gap-3">
+          <span className="hidden h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-600 sm:flex">
+            <Building2 className="h-5 w-5" />
+          </span>
+          <div className="min-w-0">
+            <p className="font-semibold text-slate-900">{l.nomeFantasia}</p>
+            <p className="text-sm text-slate-600">
+              {l.cidade}/{l.uf} · {plural(l.vendedores, 'vendedor', 'vendedores')}
+            </p>
+            <p className="truncate text-sm text-slate-600">{l.donoEmail ?? 'sem dono cadastrado'}</p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-x-6 gap-y-2 text-sm sm:grid-cols-4 lg:w-[34rem] lg:shrink-0">
+          <div>
+            <p className="text-slate-600">Situação</p>
+            <span className={`mt-0.5 inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-semibold ${s.classe}`}>
+              <Icone className="h-3.5 w-3.5" /> {s.rotulo}
+            </span>
+          </div>
+          <div>
+            <p className="text-slate-600">Mensalidade</p>
+            <button type="button" onClick={mudarValor} title="Mudar o valor" className="font-semibold text-slate-900 tabular-nums hover:underline">
+              {l.valorMensal > 0 ? formatarMoeda(l.valorMensal) : 'Grátis'}
+            </button>
+          </div>
+          <div>
+            <p className="text-slate-600">{prox ? 'Vencimento' : l.situacao === 'EmTeste' ? 'Teste acaba' : 'Próxima'}</p>
+            <p className={`font-semibold tabular-nums ${prox?.atrasada ? 'text-red-700' : 'text-slate-900'}`}>
+              {prox ? formatarDataCurta(prox.vencimento) : l.situacao === 'EmTeste' ? formatarDataCurta(l.fimTeste) : '—'}
+            </p>
+            {prox?.atrasada ? (
+              <p className="text-xs text-red-700">
+                {l.mensalidadesEmAtraso > 1 ? `${l.mensalidadesEmAtraso} atrasadas · ${formatarMoeda(l.valorEmAtraso)}` : `há ${plural(-dias, 'dia', 'dias')}`}
+              </p>
+            ) : (
+              (prox || l.situacao === 'EmTeste') && <p className="text-xs text-slate-600">{dias === 0 ? 'hoje' : dias > 0 ? `em ${plural(dias, 'dia', 'dias')}` : ''}</p>
+            )}
+          </div>
+          <div>
+            <p className="text-slate-600">Último pagamento</p>
+            <p className="font-medium text-slate-900 tabular-nums">{l.ultimoPagamento ? formatarDataCurta(l.ultimoPagamento) : '—'}</p>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 lg:w-52 lg:shrink-0 lg:justify-end">
+          {prox && l.situacao !== 'Cancelada' && (
+            <button
+              type="button"
+              disabled={ocupado}
+              onClick={() => rodar(() => admin.pagar(prox.id), `Mensalidade de ${mesPorExtenso(prox.competencia)} registrada como paga.`)}
+              className="btn-tactile inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-70"
+            >
+              {ocupado && <Loader2 className="h-4 w-4 animate-spin" />} Registrar pagamento
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={alternar}
+            aria-expanded={aberta}
+            className="btn-tactile inline-flex items-center gap-1 rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+          >
+            Detalhes <ChevronDown className={`h-4 w-4 transition-transform ${aberta ? 'rotate-180' : ''}`} />
+          </button>
+        </div>
+      </div>
+
+      {aberta && (
+        <div className="mt-4 rounded-lg bg-slate-50 p-4 lg:ml-[3.25rem]">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="text-sm text-slate-600">
+              <p>
+                Documento {l.documento || 'não informado'} · cliente desde {formatarDataCurta(l.criadaEm)} · vence todo dia {l.diaVencimento}
+              </p>
+              {l.donoNome && <p>Dono: {l.donoNome}</p>}
+            </div>
+            {l.situacao === 'Cancelada' ? (
+              <button type="button" disabled={ocupado} onClick={() => rodar(() => admin.reativar(l.id), `${l.nomeFantasia} reativada.`)} className="btn-tactile rounded-lg border border-emerald-600 px-3 py-1.5 text-sm font-semibold text-emerald-700 hover:bg-emerald-50">
+                Reativar loja
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={ocupado}
+                onClick={() => window.confirm(`Cancelar ${l.nomeFantasia}? Ninguém da loja vai conseguir entrar (os dados ficam guardados).`) && rodar(() => admin.cancelar(l.id), `${l.nomeFantasia} cancelada.`)}
+                className="btn-tactile rounded-lg border border-red-300 px-3 py-1.5 text-sm font-semibold text-red-700 hover:bg-red-50"
+              >
+                Cancelar loja
+              </button>
+            )}
+          </div>
+
+          <p className="mt-4 text-sm font-semibold text-slate-800">Mensalidades</p>
+          {historico === null ? (
+            <p className="mt-2 flex items-center gap-2 text-sm text-slate-600"><Loader2 className="h-4 w-4 animate-spin" /> Carregando…</p>
+          ) : historico.length === 0 ? (
+            <p className="mt-2 text-sm text-slate-600">Nenhuma mensalidade gerada ainda {l.situacao === 'EmTeste' ? '(a loja está no período de teste)' : ''}.</p>
+          ) : (
+            <ul className="mt-2 divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white text-sm">
+              {historico.map((m) => (
+                <li key={m.id} className="flex flex-wrap items-center justify-between gap-3 px-3 py-2">
+                  <span className="min-w-[9rem] font-medium text-slate-900 first-letter:uppercase">{mesPorExtenso(m.competencia)}</span>
+                  <span className="tabular-nums text-slate-600">vence {formatarDataCurta(m.vencimento)}</span>
+                  <span className="tabular-nums font-semibold text-slate-900">{m.valor > 0 ? formatarMoeda(m.valor) : 'Grátis'}</span>
+                  {m.pagaEm ? (
+                    <span className="inline-flex items-center gap-2">
+                      <span className="text-emerald-700">paga em {formatarDataCurta(m.pagaEm)}</span>
+                      <button type="button" disabled={ocupado} onClick={() => rodar(() => admin.desfazerPagamento(m.id), 'Pagamento desfeito.')} title="Desfazer pagamento" aria-label={`Desfazer pagamento de ${mesPorExtenso(m.competencia)}`} className="rounded p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-800">
+                        <Undo2 className="h-4 w-4" />
+                      </button>
+                    </span>
+                  ) : (
+                    <button type="button" disabled={ocupado} onClick={() => rodar(() => admin.pagar(m.id), `Mensalidade de ${mesPorExtenso(m.competencia)} registrada como paga.`)} className={`font-semibold hover:underline ${m.atrasada ? 'text-red-700' : 'text-emerald-700'}`}>
+                      {m.atrasada ? 'Atrasada · registrar pagamento' : 'Registrar pagamento'}
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+    </li>
+  );
+}
+
+function Cartao(props: { icone: typeof Wallet; titulo: string; valor: string; detalhe: string; cor?: string; onClick?: () => void }) {
   const Icone = props.icone;
   const conteudo = (
     <>

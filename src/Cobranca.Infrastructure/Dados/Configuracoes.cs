@@ -86,6 +86,21 @@ internal class AdministradorConfig : IEntityTypeConfiguration<Administrador>
     }
 }
 
+internal class RedefinicaoSenhaConfig : IEntityTypeConfiguration<RedefinicaoSenha>
+{
+    public void Configure(EntityTypeBuilder<RedefinicaoSenha> e)
+    {
+        e.Property(x => x.CodigoHash).HasMaxLength(64).IsFixedLength().IsRequired();
+        e.HasIndex(x => x.CodigoHash).IsUnique();
+        e.HasIndex(x => x.UsuarioId);
+        e.Property(x => x.CriadaEm).HasColumnType("timestamp with time zone");
+        e.Property(x => x.ExpiraEm).HasColumnType("timestamp with time zone");
+        e.Property(x => x.UsadaEm).HasColumnType("timestamp with time zone");
+        // Sem chave estrangeira para Usuarios: a tabela de usuários tem filtro por loja, e o pedido é lido antes do login.
+        // Apagar um usuário não acontece (RN-07: só desativa).
+    }
+}
+
 // ---------------------------------------------------------------- Pessoas
 
 internal class UsuarioConfig : IEntityTypeConfiguration<Usuario>

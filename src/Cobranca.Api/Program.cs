@@ -1,3 +1,6 @@
+using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.HttpOverrides;
 using System.Text.Json.Serialization;
 using Cobranca.Api.Comum;
 using Cobranca.Api.Endpoints;
@@ -52,8 +55,50 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             ClockSkew = TimeSpan.FromMinutes(1),
         };
     });
+// Padrão: só gente de dentro de uma loja. O administrador usa as rotas /admin, que pedem a política dele.
 builder.Services.AddAuthorizationBuilder()
-    .AddPolicy(Politicas.Dono, p => p.RequireRole(nameof(PerfilUsuario.Dono)));
+    .SetDefaultPolicy(new AuthorizationPolicyBuilder().RequireAuthenticatedUser()
+        .RequireRole(nameof(PerfilUsuario.Dono), nameof(PerfilUsuario.Vendedor)).Build())
+    .AddPolicy(Politicas.Dono, p => p.RequireRole(nameof(PerfilUsuario.Dono)))
+    .AddPolicy(Politicas.Admin, p => p.RequireRole(Politicas.PerfilAdmin))
+    .AddPolicy(Politicas.Logado, p => p.RequireAuthenticatedUser());
+
+// Limite de tentativas por IP: login (contra adivinhar senha) e "esqueci a senha" (contra spam de e-mail).
+var loginsPorMinuto = builder.Configuration.GetValue("Limites:LoginsPorMinuto", 10);
+var pedidosDeContaPor15Min = builder.Configuration.GetValue("Limites:PedidosDeContaPor15Min", 5);
+builder.Services.AddRateLimiter(o =>
+{
+    o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    o.AddPolicy(Limites.Login, http => RateLimitPartition.GetFixedWindowLimiter(Limites.Ip(http),
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = loginsPorMinuto, Window = TimeSpan.FromMinutes(1) }));
+    o.AddPolicy(Limites.Conta, http => RateLimitPartition.GetFixedWindowLimiter(Limites.Ip(http),
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = pedidosDeContaPor15Min, Window = TimeSpan.FromMinutes(15) }));
+    o.OnRejected = async (ctx, ct) =>
+    {
+        ctx.HttpContext.Response.ContentType = "application/problem+json";
+        await ctx.HttpContext.Response.WriteAsync(
+            "{\"title\":\"Muitas tentativas. Espere alguns minutos e tente de novo.\",\"status\":429}", ct);
+    };
+});
+
+// A API fica atrás do Caddy: o IP real de quem acessa vem no X-Forwarded-For.
+// Pode confiar em qualquer proxy porque a API não fica exposta na internet, só o Caddy.
+builder.Services.Configure<ForwardedHeadersOptions>(o =>
+{
+    o.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    o.KnownIPNetworks.Clear();
+    o.KnownProxies.Clear();
+});
+
+// E-mail: SMTP quando configurado no .env; senão, só registra no log.
+var email = builder.Configuration.GetSection("Email").Get<OpcoesEmail>() ?? new OpcoesEmail();
+builder.Services.AddSingleton(email);
+builder.Services.AddSingleton(builder.Configuration.GetSection("Site").Get<OpcoesSite>() ?? new OpcoesSite());
+if (email.Configurado) builder.Services.AddSingleton<IEnviadorEmail, EnviadorSmtp>();
+else builder.Services.AddSingleton<IEnviadorEmail, EnviadorSemSmtp>();
+
+// Gera as mensalidades das lojas todo dia (a do mês aparece no dia 1º).
+builder.Services.AddHostedService<GeradorDeMensalidades>();
 
 // O front (Vite) roda em outra porta durante o desenvolvimento.
 var origens = builder.Configuration["Cors:Origens"]?.Split(',', StringSplitOptions.RemoveEmptyEntries) ?? ["http://localhost:5173"];
@@ -68,14 +113,20 @@ if (app.Configuration.GetValue<bool>("Banco:MigrarAoIniciar"))
     await escopo.ServiceProvider.GetRequiredService<CobrancaDbContext>().Database.MigrateAsync();
 }
 
-if (args.FirstOrDefault() == CriarLoja.Comando)
-    return await CriarLoja.ExecutarAsync(app.Services, args[1..]);
+switch (args.FirstOrDefault())
+{
+    case CriarLoja.Comando: return await CriarLoja.ExecutarAsync(app.Services, args[1..]);
+    case Comandos.CriarAdmin: return await Comandos.CriarAdminAsync(app.Services, args[1..]);
+    case Comandos.RedefinirSenha: return await Comandos.RedefinirSenhaAsync(app.Services, args[1..]);
+}
 
+app.UseForwardedHeaders();
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 app.UseCors();
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseRateLimiter();
 
 if (app.Environment.IsDevelopment())
 {
@@ -101,6 +152,7 @@ ProdutosEndpoints.Mapear(app);
 ClientesEndpoints.Mapear(app);
 VendasEndpoints.Mapear(app);
 EquipeEndpoints.Mapear(app);
+AdminEndpoints.Mapear(app);
 
 await app.RunAsync();
 return 0;

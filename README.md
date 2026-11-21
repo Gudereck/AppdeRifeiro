@@ -42,12 +42,18 @@ e o apagam no fim. Sem conexão configurada, eles são pulados.
 
 ## API
 
-Todas as rotas, menos `/auth/login` e `/saude`, pedem o token do login no header `Authorization: Bearer <token>`.
+Todas as rotas, menos as de `/auth` e `/saude`, pedem o token do login no header `Authorization: Bearer <token>`.
 A loja vem do token (RN-02). Erros de regra voltam como 422 com o código no campo `regra` (ex.: `"regra": "RN-04"`).
 
 | Rota | Quem | O que faz |
 |---|---|---|
 | `POST /auth/login` | todos | E-mail e senha → token. Recusa usuário desativado (RN-07) e loja cancelada (RN-05) |
+| `POST /auth/esqueci-senha`, `POST /auth/redefinir-senha` | todos | Link por e-mail para criar senha nova (vale 1 hora, uma vez). Responde igual exista ou não o e-mail |
+| `POST /eu/senha` | todos | Trocar a própria senha (pede a atual) |
+| `POST /usuarios/{id}/senha` | dono | Define uma senha nova para um vendedor |
+| `GET /admin/lojas`, `GET /admin/lojas/{id}/mensalidades` | administrador | Lojas, situação e mensalidades |
+| `POST` e `DELETE /admin/mensalidades/{id}/pagamento` | administrador | Registrar (ou desfazer) o pagamento manual de uma mensalidade |
+| `POST /admin/lojas/{id}/cancelar` e `/reativar`, `PUT /admin/lojas/{id}/plano` | administrador | Cancelar, reativar e mudar o valor da mensalidade |
 | `GET /eu` | todos | Usuário logado e situação da loja (se pode vender, RN-04) |
 | `GET /produtos` | dono e vendedor | Catálogo com estoque disponível, avariado e alerta de reposição (RN-12). Filtros: `busca`, `categoriaId`, `somenteComEstoque`. O vendedor só vê os ativos |
 | `GET /produtos/{id}`, `GET /categorias` | dono e vendedor | Consulta |
@@ -70,9 +76,9 @@ em vez de duplicar, para a sincronização poder repetir o envio sem medo.
 
 ## Provisório
 
-- Ainda não há rotas do administrador (lojas, planos, mensalidades), de trocas e devoluções (seção 9) nem de rota (seção 7).
-  Até lá, lojas novas só entram pelo banco ou pelos dados de demonstração.
-- O token vale 12 horas; desativar um vendedor só barra o próximo login.
+- Ainda não há rotas de trocas e devoluções (seção 9) nem de rota (seção 7). Lojas novas entram pelo comando `criar-loja`.
+- O token vale 12 horas; desativar um vendedor ou trocar a senha só barra o próximo login.
+- Login: 10 tentativas por minuto por IP. "Esqueci a senha": 5 pedidos a cada 15 minutos por IP.
 - Pagamento acima do saldo é recusado (dúvida em aberto "Pagamento a mais").
 - Máximo de 12 parcelas (suposição das dúvidas em aberto).
 - App do vendedor (offline): tecnologia ainda não escolhida.
