@@ -144,7 +144,7 @@ public class Mensalidade
     public void DesfazerPagamento() => PagaEm = null;
 }
 
-/// <summary>Administrador do sistema (dono do RotaCred). Não pertence a nenhuma loja.</summary>
+/// <summary>Administrador do sistema (dono da Vertize). Não pertence a nenhuma loja.</summary>
 public class Administrador
 {
     public Guid Id { get; private set; } = Guid.CreateVersion7();

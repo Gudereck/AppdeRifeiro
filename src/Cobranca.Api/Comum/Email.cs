@@ -16,7 +16,7 @@ public class OpcoesEmail
     public string Usuario { get; set; } = "";
     public string Senha { get; set; } = "";
     public string Remetente { get; set; } = "";
-    public string NomeRemetente { get; set; } = "RotaCred";
+    public string NomeRemetente { get; set; } = "Vertize";
 
     public bool Configurado => !string.IsNullOrWhiteSpace(Servidor) && !string.IsNullOrWhiteSpace(Remetente);
 }

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { AlertCircle, ArrowLeft, CheckCircle2, Eye, EyeOff, KeyRound, Loader2, LogIn, MailCheck, MapPinned } from 'lucide-react';
+import { AlertCircle, ArrowLeft, CheckCircle2, Eye, EyeOff, KeyRound, Loader2, LogIn, MailCheck } from 'lucide-react';
+import { MarcaVertize } from './Logo';
 
 interface LoginScreenProps {
   /** Devolve uma mensagem de erro, ou null se entrou. */
@@ -47,20 +48,22 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onEntrar, onEsqueci, o
   return (
     <div className="flex min-h-screen flex-col bg-slate-50 lg:flex-row">
       {/* Lado de apresentação */}
-      <div className="flex flex-col justify-between bg-emerald-700 px-6 py-8 text-white lg:w-[44%] lg:px-12 lg:py-12">
-        <div className="flex items-center gap-2.5">
-          <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-white/15">
-            <MapPinned className="h-5 w-5" />
-          </span>
-          <span className="text-lg font-bold">RotaCred</span>
-        </div>
-        <div className="mt-8 lg:mt-0">
+      <div className="relative flex flex-col justify-between overflow-hidden bg-[#0E2A22] px-6 py-8 text-white lg:w-[44%] lg:px-12 lg:py-12">
+        {/* Rota de fundo: caminhos que ligam pontos, o desenho da marca */}
+        <svg className="pointer-events-none absolute inset-0 h-full w-full opacity-[0.14]" viewBox="0 0 400 600" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+          <path d="M-20 470 C 80 420, 120 520, 210 450 S 330 330, 420 380" fill="none" stroke="#10B981" strokeWidth="3" />
+          <path d="M-20 140 C 90 200, 160 90, 250 150 S 360 250, 420 200" fill="none" stroke="#10B981" strokeWidth="2" strokeDasharray="2 12" strokeLinecap="round" />
+          <circle cx="210" cy="450" r="7" fill="#10B981" />
+          <circle cx="250" cy="150" r="6" fill="#10B981" />
+        </svg>
+        <MarcaVertize clara tamanho={44} frase className="relative" />
+        <div className="relative mt-8 lg:mt-0">
           <h1 className="text-2xl font-bold leading-tight lg:text-4xl">Venda de porta em porta e cobre na rota certa.</h1>
-          <p className="mt-3 max-w-md text-emerald-50/90">
+          <p className="mt-3 max-w-md text-emerald-50/80">
             Cada vendedor recebe a rota do dia com quem precisa pagar, na ordem mais curta. A loja acompanha tudo de longe.
           </p>
         </div>
-        <p className="mt-8 hidden text-sm text-emerald-100/80 lg:block">Funciona no navegador do celular, sem instalar nada.</p>
+        <p className="relative mt-8 hidden text-sm text-emerald-100/70 lg:block">Funciona no navegador do celular, sem instalar nada.</p>
       </div>
 
       <div className="flex flex-1 items-center justify-center px-4 py-10 sm:px-6">

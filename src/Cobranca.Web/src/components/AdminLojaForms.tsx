@@ -178,7 +178,7 @@ export function SenhaNovaDono({ loja, onFechar }: { loja: LojaAdmin; onFechar: (
   };
 
   const texto = gerada
-    ? `Olá! Sua senha do RotaCred foi trocada.\nAcesse: ${window.location.origin}\nE-mail: ${gerada.email}\nSenha: ${gerada.senha}\nDepois de entrar, troque a senha em "Minha conta".`
+    ? `Olá! Sua senha da Vertize foi trocada.\nAcesse: ${window.location.origin}\nE-mail: ${gerada.email}\nSenha: ${gerada.senha}\nDepois de entrar, troque a senha em "Minha conta".`
     : '';
 
   return (
@@ -229,7 +229,7 @@ function AcessoDoDono(props: { criada: { loja: LojaAdmin; donoEmail: string; sen
   const { loja, donoEmail, senhaGerada } = props.criada;
   const [copiado, setCopiado] = useState(false);
   const texto =
-    `Olá! Sua loja ${loja.nomeFantasia} já está no RotaCred.\n` +
+    `Olá! Sua loja ${loja.nomeFantasia} já está na Vertize.\n` +
     `Acesse: ${window.location.origin}\n` +
     `E-mail: ${donoEmail}\n` +
     (senhaGerada ? `Senha: ${senhaGerada}\n` : '') +

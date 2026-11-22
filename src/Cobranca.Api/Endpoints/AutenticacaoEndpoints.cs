@@ -136,11 +136,11 @@ public static class AutenticacaoEndpoints
                 await db.SaveChangesAsync(ct);
 
                 var link = $"{baseDoLink}/?redefinir={codigo}";
-                var enviado = await enviador.EnviarAsync(usuario.Email, usuario.Nome, "Criar uma senha nova no RotaCred",
+                var enviado = await enviador.EnviarAsync(usuario.Email, usuario.Nome, "Criar uma senha nova na Vertize",
                     $"""
                     Olá, {usuario.Nome.Split(' ')[0]}.
 
-                    Recebemos um pedido para criar uma senha nova para a sua conta no RotaCred.
+                    Recebemos um pedido para criar uma senha nova para a sua conta na Vertize.
                     Para criar, abra o link abaixo (ele vale por 1 hora e só pode ser usado uma vez):
 
                     {link}

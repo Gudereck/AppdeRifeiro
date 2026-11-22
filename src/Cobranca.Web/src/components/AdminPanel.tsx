@@ -6,6 +6,7 @@ import { diasEntre, plural } from '../services/datas';
 import { admin, LojaAdmin, MensalidadeAdmin } from '../services/dados';
 import { ErroApi } from '../services/api';
 import { BotaoSair } from './OwnerDashboard';
+import { SimboloVertize } from './Logo';
 import { EditarLojaForm, formatarDocumento, NovaLojaForm, SenhaNovaDono } from './AdminLojaForms';
 
 interface AdminPanelProps {
@@ -67,9 +68,12 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ lojas, hoje, usuarioNome
     <div className="min-h-screen bg-slate-50">
       <header className="border-b border-slate-200 bg-white">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-4 sm:px-6">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-wide text-emerald-700">Administração</p>
+          <div className="flex items-center gap-3">
+            <SimboloVertize tamanho={36} />
+            <div>
+            <p className="text-xs font-semibold uppercase tracking-wide text-emerald-700">Administração Vertize</p>
             <h1 className="text-lg font-bold text-slate-900 sm:text-xl">Lojas e mensalidades</h1>
+            </div>
           </div>
           <div className="flex items-center gap-3">
             <button

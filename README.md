@@ -1,10 +1,10 @@
-# Sistema de Vendas e Cobrança
+# Vertize: sistema de vendas e cobrança
 
 Backend (.NET 10, EF Core, PostgreSQL) do sistema para lojas que vendem de porta em porta.
 As regras de negócio (RN-xx) estão no doc "Regras de negócio: Sistema de Vendas e Cobrança";
 o código e os testes citam esses códigos.
 
-Deploy na VPS (Docker): [deploy/README.md](deploy/README.md).
+Deploy na VPS (Docker): [deploy/README.md](deploy/README.md). Marca e arquivos de logo: [docs/marca](docs/marca/README.md).
 
 A modelagem do banco (normalizada até a 3ª forma normal, com diagrama) está em [docs/modelagem-banco.md](docs/modelagem-banco.md).
 

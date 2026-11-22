@@ -14,7 +14,6 @@ import {
   LayoutGrid,
   LogOut,
   MapPin,
-  MapPinned,
   Package,
   Plus,
   Receipt,
@@ -42,6 +41,7 @@ import { reduzirFoto } from '../services/imagem';
 import type { AvisoEstoque, NovaVenda as PedidoVenda, VariacaoNova } from '../services/dados';
 import { NovaVenda } from './NovaVenda';
 import { EditorVariacoes } from './EditorVariacoes';
+import { SimboloVertize } from './Logo';
 import { Campo, classeCampo, Folha } from './Folha';
 import { acoes } from '../services/dados';
 import { ErroApi } from '../services/api';
@@ -277,8 +277,8 @@ export const OwnerDashboard: React.FC<OwnerDashboardProps> = ({
     <div className="min-h-screen bg-slate-50 md:flex">
       {/* Barra lateral (computador) */}
       <aside className="sticky top-0 hidden h-screen w-20 shrink-0 flex-col items-center border-r border-slate-200 bg-white py-5 md:flex">
-        <span className="mb-6 flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-600 text-white" title="RotaCred">
-          <MapPinned className="h-5 w-5" />
+        <span className="mb-6" title="Vertize">
+          <SimboloVertize tamanho={40} />
         </span>
         <nav className="flex flex-col gap-1.5" aria-label="Seções do painel">
           {abas.map((a) => {
