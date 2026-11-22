@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 
 /** Janela que sobe de baixo no celular e fica centralizada no computador (o mesmo visual do recebimento). */
@@ -18,7 +19,9 @@ export function Folha(props: {
     return () => window.removeEventListener('keydown', esc);
   }, [onFechar]);
 
-  return (
+  // Renderiza direto no <body>: dentro de uma seção com animação (transform), o "fixed" ficaria preso à seção
+  // e a janela apareceria cortada com a página rolada.
+  return createPortal(
     <div
       className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/50 sm:items-center sm:p-4"
       onClick={props.fecharAoClicarFora === false ? undefined : onFechar}
@@ -49,7 +52,8 @@ export function Folha(props: {
         </div>
         {props.children}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
