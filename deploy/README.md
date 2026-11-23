@@ -132,6 +132,12 @@ docker compose restart api
 2. No `deploy/.env`, troque `ENDERECO_SITE=:80` por `ENDERECO_SITE=app.seudominio.com.br`.
 3. Rode `docker compose up -d`. O Caddy emite e renova o certificado sozinho (as portas 80 e 443 precisam estar abertas).
 
+Para o domínio principal mostrar a página de apresentação (`deploy/site`), aponte também os registros **@** e **www** para a VPS e acrescente no `.env`:
+
+```
+SITE_PRINCIPAL=seudominio.com.br, www.seudominio.com.br
+```
+
 ## Problemas comuns
 
 | Sintoma | O que fazer |

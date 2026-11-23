@@ -50,6 +50,7 @@ services:
     restart: unless-stopped
     environment:
       ENDERECO_SITE: ${ENDERECO_SITE:-:80}
+      SITE_PRINCIPAL: ${SITE_PRINCIPAL:-http://site-principal.invalid}
     ports:
       - "${PORTA_HTTP:-80}:80"
       - "${PORTA_HTTPS:-443}:443"
