@@ -483,6 +483,12 @@ $RECYCLE.BIN/
 # Vim temporary swap files
 *.swp
 
+# Cache do TypeScript (tsc -b)
+*.tsbuildinfo
+
+# Build do front-end (gerado pelo npm run build / Dockerfile)
+src/Cobranca.Web/dist/
+
 # Fotos enviadas para a API em desenvolvimento (na VPS use FOTOS_PASTA).
 # A barra no início prende a regra à raiz: sem ela, no Windows (que não diferencia
 # maiúsculas) ela escondia também src/Cobranca.Infrastructure/Dados/, onde ficam as migrations.

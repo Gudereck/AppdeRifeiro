@@ -50,6 +50,19 @@ public class Usuario : EntidadeDaLoja
         PartidaEndereco = descricao;
     }
 
+    public void AlterarNome(string nome)
+    {
+        Exigir(!string.IsNullOrWhiteSpace(nome), "RN-06", "O nome é obrigatório.");
+        Nome = nome.Trim();
+    }
+
+    /// <summary>RN-06: recebe só o hash. Trocar a senha derruba as sessões abertas (o token guarda a versão da senha).</summary>
+    public void AlterarSenha(string senhaHash)
+    {
+        Exigir(!string.IsNullOrWhiteSpace(senhaHash), "RN-06", "A senha é obrigatória.");
+        SenhaHash = senhaHash;
+    }
+
     public void Desativar() => Ativo = false;
     public void Reativar() => Ativo = true;
 }

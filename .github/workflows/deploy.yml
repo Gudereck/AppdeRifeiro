@@ -1,0 +1,78 @@
+# Deploy automático na VPS a cada push na main (ou manualmente na aba Actions).
+# Precisa dos secrets do repositório (Settings → Secrets and variables → Actions):
+#   VPS_HOST     IP da VPS
+#   VPS_USER     usuário do SSH (ex.: root)
+#   VPS_SSH_KEY  chave privada SSH (o conteúdo inteiro do arquivo)
+#   VPS_PORT     opcional, porta do SSH (padrão 22)
+#   VPS_KNOWN_HOSTS  opcional e recomendado: a identidade da VPS (saída de `ssh-keyscan IP_DA_VPS`).
+#                Sem ele, o workflow confia na identidade que a VPS mostrar na hora.
+# Passo a passo em docs/deploy-vps.md.
+name: Deploy VPS
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# O workflow só lê o código; não pode mexer no repositório.
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-vps
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      VPS_HOST: ${{ secrets.VPS_HOST }}
+      VPS_USER: ${{ secrets.VPS_USER }}
+      VPS_PORT: ${{ secrets.VPS_PORT || '22' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configurar SSH
+        env:
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          if [ -z "$VPS_HOST" ] || [ -z "$VPS_USER" ] || [ -z "$VPS_SSH_KEY" ]; then
+            echo "::error::Faltam os secrets VPS_HOST, VPS_USER e/ou VPS_SSH_KEY. Veja docs/deploy-vps.md."
+            exit 1
+          fi
+          mkdir -p ~/.ssh
+          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          if [ -n "$VPS_KNOWN_HOSTS" ]; then
+            printf '%s\n' "$VPS_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          else
+            echo "::warning::Sem o secret VPS_KNOWN_HOSTS: confiando na identidade que a VPS mostrar agora."
+            ssh-keyscan -p "$VPS_PORT" "$VPS_HOST" >> ~/.ssh/known_hosts
+          fi
+          cat > ~/.ssh/config <<EOF
+          Host vps
+            HostName $VPS_HOST
+            User $VPS_USER
+            Port $VPS_PORT
+            IdentityFile ~/.ssh/id_deploy
+            StrictHostKeyChecking yes
+            ServerAliveInterval 30
+          EOF
+
+      - name: Enviar código para a VPS
+        run: |
+          tar czf - --exclude=.git . | ssh vps '
+            set -e
+            APP="$HOME/appderifeiro"
+            mkdir -p "$APP"
+            rm -rf "$APP/codigo.novo"
+            mkdir "$APP/codigo.novo"
+            tar xzf - -C "$APP/codigo.novo"
+            rm -rf "$APP/codigo"
+            mv "$APP/codigo.novo" "$APP/codigo"
+          '
+
+      - name: Subir na VPS
+        run: ssh vps 'bash "$HOME/appderifeiro/codigo/deploy/remote-deploy.sh"'

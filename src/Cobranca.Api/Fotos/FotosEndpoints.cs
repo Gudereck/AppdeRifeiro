@@ -22,7 +22,8 @@ public static class FotosEndpoints
             .WithMetadata(new LimiteTamanho(TamanhoMaximo + 64 * 1024));
 
         // Leitura: foto de produto é pública; as outras só para a própria loja.
-        grupo.MapGet("/{lojaId:guid}/{tipo}/{arquivo}", Ler);
+        // AllowAnonymous: a rota é aberta para a foto pública; as privadas conferem a loja dentro de Ler.
+        grupo.MapGet("/{lojaId:guid}/{tipo}/{arquivo}", Ler).AllowAnonymous();
     }
 
     private static async Task<IResult> Enviar(string tipo, HttpRequest req, ClaimsPrincipal usuario, IArmazenamentoFotos armazenamento, CancellationToken ct)

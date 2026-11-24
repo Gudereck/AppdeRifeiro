@@ -44,7 +44,16 @@ public static class Senhas
     // Hash de uma senha qualquer, usado para gastar o mesmo tempo quando o e-mail não existe.
     private static readonly string HashFalso = Hasher.HashPassword(Ninguem, Guid.NewGuid().ToString());
 
+    public const int TamanhoMinimo = 8;
+
     public static string GerarHash(string senha) => Hasher.HashPassword(Ninguem, senha);
+
+    /// <summary>
+    /// Impressão digital do hash, gravada no token. Quando a senha muda, o hash muda,
+    /// e os tokens emitidos com a senha antiga deixam de valer.
+    /// </summary>
+    public static string Versao(string hash) =>
+        Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(hash)))[..16];
 
     public static bool Confere(string? hash, string senha)
     {

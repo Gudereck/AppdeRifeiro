@@ -1,4 +1,4 @@
-﻿using Cobranca.Domain.Comum;
+using Cobranca.Domain.Comum;
 
 namespace Cobranca.Domain.Entidades;
 
@@ -91,6 +91,18 @@ public class Produto : EntidadeDaLoja
     }
 
     public void AlterarFoto(string? fotoUrl) => FotoUrl = fotoUrl;
+
+    public void AlterarNome(string nome)
+    {
+        Exigir(!string.IsNullOrWhiteSpace(nome), "RN-09", "O nome do produto é obrigatório.");
+        Nome = nome.Trim();
+    }
+
+    public void DefinirCategoria(Categoria? categoria)
+    {
+        if (categoria is not null) ExigirMesmaLoja(LojaId, categoria, "RN-02");
+        CategoriaId = categoria?.Id;
+    }
     public void Desativar() => Ativo = false;
     public void Reativar() => Ativo = true;
 

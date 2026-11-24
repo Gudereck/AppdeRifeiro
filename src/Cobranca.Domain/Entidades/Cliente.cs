@@ -53,6 +53,15 @@ public class Cliente : EntidadeDaLoja
         Endereco = endereco;
     }
 
+    /// <summary>RN-14: nome e telefone continuam obrigatórios.</summary>
+    public void AlterarContato(string nome, string telefone)
+    {
+        Exigir(!string.IsNullOrWhiteSpace(nome) && !string.IsNullOrWhiteSpace(telefone), "RN-14",
+            "Nome, telefone e endereço são obrigatórios.");
+        Nome = nome.Trim();
+        Telefone = telefone.Trim();
+    }
+
     public bool TemLocalizacao => Latitude.HasValue && Longitude.HasValue;
 
     public void DefinirCpf(string? cpf)
@@ -70,6 +79,8 @@ public class Cliente : EntidadeDaLoja
 
     public void AlterarEndereco(Endereco endereco)
     {
+        Exigir(!string.IsNullOrWhiteSpace(endereco.Logradouro) && !string.IsNullOrWhiteSpace(endereco.Numero)
+               && !string.IsNullOrWhiteSpace(endereco.Bairro), "RN-14", "Nome, telefone e endereço são obrigatórios.");
         Endereco = endereco;
         Latitude = Longitude = null; // o ponto antigo não vale para o endereço novo
     }

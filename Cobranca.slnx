@@ -5,6 +5,7 @@
     <Project Path="src/Cobranca.Infrastructure/Cobranca.Infrastructure.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/Cobranca.Api.Tests/Cobranca.Api.Tests.csproj" />
     <Project Path="tests/Cobranca.Domain.Tests/Cobranca.Domain.Tests.csproj" />
   </Folder>
 </Solution>
