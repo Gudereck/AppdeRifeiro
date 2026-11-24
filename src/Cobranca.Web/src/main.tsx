@@ -8,6 +8,7 @@ import { OwnerDashboard } from './components/OwnerDashboard';
 import { PaymentDrawer } from './components/PaymentDrawer';
 import { VendedorApp } from './components/VendedorApp';
 import { ErroApi, hojeEmBrasilia, quandoPerderSessao, token } from './services/api';
+import { registrarServiceWorker } from './services/instalar';
 import { acoes, admin, carregar, Dados, entrar, lerSessao, LojaAdmin, Sessao } from './services/dados';
 import type { Cliente, Loja, Parcela, Venda } from './types/domain';
 
@@ -256,6 +257,8 @@ function Faixa({ aviso, onFechar }: { aviso: NonNullable<Aviso>; onFechar: () =>
     </div>
   );
 }
+
+registrarServiceWorker();
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>

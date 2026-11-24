@@ -42,6 +42,7 @@ import type { AvisoEstoque, NovaVenda as PedidoVenda, VariacaoNova } from '../se
 import { NovaVenda } from './NovaVenda';
 import { EditorVariacoes } from './EditorVariacoes';
 import { SimboloVertize } from './Logo';
+import { InstalarApp } from './InstalarApp';
 import { Campo, classeCampo, Folha } from './Folha';
 import { acoes } from '../services/dados';
 import { ErroApi } from '../services/api';
@@ -1044,6 +1045,7 @@ export function BotaoSair({ nome, onSair }: { nome: string; onSair: () => void }
   const [conta, setConta] = useState(false);
   return (
     <div className="flex items-center gap-2">
+      <InstalarApp jeito="topo" />
       <button
         type="button"
         onClick={() => setConta(true)}

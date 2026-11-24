@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { AlertCircle, ArrowLeft, CheckCircle2, Eye, EyeOff, KeyRound, Loader2, LogIn, MailCheck } from 'lucide-react';
 import { MarcaVertize } from './Logo';
+import { InstalarApp } from './InstalarApp';
 
 interface LoginScreenProps {
   /** Devolve uma mensagem de erro, ou null se entrou. */
@@ -63,7 +64,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onEntrar, onEsqueci, o
             Cada vendedor recebe a rota do dia com quem precisa pagar, na ordem mais curta. A loja acompanha tudo de longe.
           </p>
         </div>
-        <p className="relative mt-8 hidden text-sm text-emerald-100/70 lg:block">Funciona no navegador do celular, sem instalar nada.</p>
+        <p className="relative mt-8 hidden text-sm text-emerald-100/70 lg:block">Funciona no navegador do celular. Se quiser, instale o ícone na tela inicial.</p>
       </div>
 
       <div className="flex flex-1 items-center justify-center px-4 py-10 sm:px-6">
@@ -168,6 +169,7 @@ function Entrar(props: {
           {entrando ? 'Entrando…' : 'Entrar'}
         </button>
       </form>
+      <InstalarApp jeito="login" />
     </>
   );
 }
