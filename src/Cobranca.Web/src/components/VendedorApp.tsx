@@ -4,6 +4,7 @@ import {
   ChevronRight,
   Clock,
   ImageOff,
+  LayoutDashboard,
   LogOut,
   MapPinOff,
   Navigation,
@@ -47,6 +48,8 @@ interface VendedorAppProps {
   onCriarVenda: (pedido: PedidoVenda) => Promise<Venda>;
   onRealizarAcerto: (vendaId: string, dados: DadosAcerto) => Promise<Venda>;
   onSair: () => void;
+  /** Só quando quem está na rua é o dono: volta para o painel da loja. */
+  onVoltarGestao?: () => void;
 }
 
 type Aba = 'rota' | 'clientes' | 'estoque' | 'vendas';
@@ -63,6 +66,7 @@ export const VendedorApp: React.FC<VendedorAppProps> = ({
   onCriarVenda,
   onRealizarAcerto,
   onSair,
+  onVoltarGestao,
 }) => {
   const [aba, setAba] = useState<Aba>('rota');
   const [destaque, setDestaque] = useState<string | null>(null);
@@ -117,6 +121,16 @@ export const VendedorApp: React.FC<VendedorAppProps> = ({
           <div className="flex items-center justify-between gap-3">
             <Marca nomeLoja={loja.nome} />
             <div className="flex items-center gap-2">
+              {onVoltarGestao && (
+                <button
+                  type="button"
+                  onClick={onVoltarGestao}
+                  className="btn-tactile inline-flex items-center gap-1.5 rounded-xl bg-white/10 px-3 py-2 text-sm font-semibold text-white ring-1 ring-inset ring-white/15 hover:bg-white/15"
+                >
+                  <LayoutDashboard className="h-4 w-4" /> <span className="hidden sm:inline">Painel da loja</span>
+                  <span className="sm:hidden">Painel</span>
+                </button>
+              )}
               <button type="button" onClick={() => vender()} className="btn-primario hidden md:inline-flex">
                 <Plus className="h-4 w-4" /> Nova venda
               </button>

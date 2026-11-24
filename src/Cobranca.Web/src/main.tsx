@@ -12,6 +12,7 @@ import type { DadosAcerto } from './components/TelaAcerto';
 import { loginNaApi, sairDaApi, usuarioDoToken, type UsuarioDaApi } from './services/api';
 import * as api from './services/dados';
 import { ErroSessao, type DadosAdmin, type DadosLoja } from './services/dados';
+import * as demo from './services/demo';
 // Só para os atalhos de "contas de demonstração" da tela de login (as mesmas do comando `semente` da API)
 import { LOJAS_INICIAIS, SENHA_DEMO, USUARIOS_INICIAIS } from './data/mockData';
 import type { Cliente, FormaPagamento, Loja, Parcela, Usuario, Venda } from './types/domain';
@@ -26,19 +27,47 @@ type Estado =
 
 type Aviso = { tipo: 'erro' | 'ok'; texto: string; fixo?: boolean };
 
-const CONTAS_DEMO = USUARIOS_INICIAIS.filter((u) => u.perfil !== 'Admin');
+// Inclui o administrador de exemplo: ele só entra no modo demonstração (o de verdade é configurado no .env).
+const CONTAS_DEMO = USUARIOS_INICIAIS;
+const CHAVE_MODO_RUA = 'rotacred.modoRua';
 
 function App() {
-  const [sessao, setSessao] = useState<UsuarioDaApi | null>(usuarioDoToken);
+  const [sessao, setSessao] = useState<UsuarioDaApi | null>(() => usuarioDoToken() ?? demo.sessaoDemo());
   const [estado, setEstado] = useState<Estado>({ tipo: 'carregando' });
   const [selecao, setSelecao] = useState<{ parcela: Parcela; venda: Venda; cliente: Cliente } | null>(null);
   const [aviso, setAviso] = useState<Aviso | null>(null);
+  // O dono pode alternar entre o painel da loja e a "rua" (vender e cobrar os clientes dele).
+  // Fica lembrado nesta aba do navegador, para recarregar a página sem perder o lugar.
+  const [modoRua, setModoRua] = useState(() => {
+    try {
+      return sessionStorage.getItem(CHAVE_MODO_RUA) === '1';
+    } catch {
+      return false;
+    }
+  });
+  const trocarModoRua = (naRua: boolean) => {
+    setModoRua(naRua);
+    setSelecao(null);
+    try {
+      if (naRua) sessionStorage.setItem(CHAVE_MODO_RUA, '1');
+      else sessionStorage.removeItem(CHAVE_MODO_RUA);
+    } catch {
+      /* navegação privada: só não lembra */
+    }
+  };
 
   const sair = useCallback(() => {
     sairDaApi();
+    demo.sairDemo();
     setSelecao(null);
     setSessao(null);
     setEstado({ tipo: 'carregando' });
+    setModoRua(false);
+    try {
+      sessionStorage.removeItem(CHAVE_MODO_RUA);
+    } catch {
+      /* navegação privada */
+    }
   }, []);
 
   const recarregar = useCallback(async () => {
@@ -87,7 +116,18 @@ function App() {
 
   const entrar = async (email: string, senha: string): Promise<string | null> => {
     const r = await loginNaApi(email.trim(), senha);
-    if (!r.ok) return r.erro;
+    if (!r.ok) {
+      // Sem servidor e com uma conta de exemplo: entra no modo demonstração (dados no navegador, nada é salvo)
+      const semServidor = r.erro.startsWith('Não foi possível falar com o servidor');
+      const contaDeExemplo = CONTAS_DEMO.some((u) => u.email.toLowerCase() === email.trim().toLowerCase());
+      if (!semServidor || !contaDeExemplo) return r.erro;
+      const naDemo = demo.entrarDemo(email, senha);
+      if (typeof naDemo === 'string') return naDemo;
+      setEstado({ tipo: 'carregando' });
+      setSessao(naDemo);
+      setAviso({ tipo: 'ok', texto: 'Servidor desligado: você entrou no modo demonstração. Nada do que fizer aqui é salvo.' });
+      return null;
+    }
     setEstado({ tipo: 'carregando' });
     setSessao(r.usuario);
     return null;
@@ -99,7 +139,12 @@ function App() {
     return <LoginScreen usuarios={CONTAS_DEMO} lojas={LOJAS_INICIAIS} onEntrar={entrar} senhaDemo={SENHA_DEMO} />;
   }
 
-  const avisoNaTela = aviso && <AvisoFlutuante aviso={aviso} onFechar={() => setAviso(null)} />;
+  const avisoNaTela = (
+    <>
+      {demo.emDemo() && <SeloDemo />}
+      {aviso && <AvisoFlutuante aviso={aviso} onFechar={() => setAviso(null)} />}
+    </>
+  );
 
   if (estado.tipo === 'carregando') return <TelaEspera texto="Carregando…" />;
   if (estado.tipo === 'erro')
@@ -176,36 +221,57 @@ function App() {
   );
   const abrirPagamento = (parcela: Parcela, venda: Venda, cliente: Cliente) => setSelecao({ parcela, venda, cliente });
 
-  if (usuario.perfil === 'Vendedor') {
-    const cadastrarCliente = (c: ClienteNovo) => executar(() => api.criarCliente(c));
-    const criarVenda = (p: PedidoVenda) =>
-      executar(() =>
-        api.criarVenda({
-          modalidade: p.modalidade,
-          clienteId: p.clienteId,
-          itens: p.itens.map((i) => ({ variacaoId: i.variacao.id, quantidade: i.quantidade })),
-          entrada: p.entrada,
-          frequencia: p.frequencia,
-          quantidadeParcelas: p.quantidadeParcelas,
-          primeiroVencimento: p.primeiroVencimento,
-          previsaoAcerto: p.previsaoAcerto,
-        }),
-      );
-    const realizarAcerto = (vendaId: string, d: DadosAcerto) => executar(() => api.acertar(vendaId, d));
+  // Vender, cadastrar cliente e acertar: valem para o vendedor e para o dono na rua.
+  // O cliente cadastrado entra na carteira de quem cadastrou (RN-16); a mercadoria sai do
+  // estoque do vendedor ou, quando é o dono, do depósito (a API decide pelo perfil).
+  const cadastrarCliente = (c: ClienteNovo) => executar(() => api.criarCliente(c));
+  const criarVenda = (p: PedidoVenda) =>
+    executar(() =>
+      api.criarVenda({
+        modalidade: p.modalidade,
+        clienteId: p.clienteId,
+        itens: p.itens.map((i) => ({ variacaoId: i.variacao.id, quantidade: i.quantidade })),
+        entrada: p.entrada,
+        frequencia: p.frequencia,
+        quantidadeParcelas: p.quantidadeParcelas,
+        primeiroVencimento: p.primeiroVencimento,
+        previsaoAcerto: p.previsaoAcerto,
+      }),
+    );
+  const realizarAcerto = (vendaId: string, d: DadosAcerto) => executar(() => api.acertar(vendaId, d));
+
+  const naRua = usuario.perfil === 'Vendedor' || modoRua;
+  if (naRua) {
+    const ehDono = usuario.perfil === 'Dono';
+    // O dono na rua vê só a carteira dele (os clientes que ele mesmo atende) e a rota dela.
+    const clientes = ehDono ? dados.clientes.filter((c) => c.vendedorId === usuario.id) : dados.clientes;
+    const idsClientes = new Set(clientes.map((c) => c.id));
+    const vendas = ehDono ? dados.vendas.filter((v) => idsClientes.has(v.clienteId)) : dados.vendas;
+    // O dono vende do depósito: é esse o estoque "com você" na tela da rua.
+    const produtos = ehDono
+      ? dados.produtos.map((p) => ({
+          ...p,
+          estoque: p.estoqueDeposito ?? p.estoque,
+          estoqueDeposito: undefined,
+          variacoes: p.variacoes.map((v) => ({ ...v, estoque: v.estoqueDeposito ?? v.estoque, estoqueDeposito: undefined })),
+        }))
+      : dados.produtos;
     return (
       <>
         <VendedorApp
+          key={ehDono ? 'dono-na-rua' : 'vendedor'}
           vendedor={usuario}
           loja={loja}
-          clientes={dados.clientes}
-          vendas={dados.vendas}
-          produtos={dados.produtos}
+          clientes={clientes}
+          vendas={vendas}
+          produtos={produtos}
           hoje={hoje}
           onAbrirPagamento={abrirPagamento}
           onCadastrarCliente={cadastrarCliente}
           onCriarVenda={criarVenda}
           onRealizarAcerto={realizarAcerto}
           onSair={sair}
+          onVoltarGestao={ehDono ? () => trocarModoRua(false) : undefined}
         />
         {gaveta}
         {avisoNaTela}
@@ -226,6 +292,7 @@ function App() {
         hoje={hoje}
         usuarioNome={usuario.nome}
         onSair={sair}
+        onIrParaRua={() => trocarModoRua(true)}
         onAbrirPagamento={abrirPagamento}
         onAdicionarProduto={(nome, categoria, preco, estoque, fotoUrl) =>
           executarComAviso(() => api.criarProduto({ nome, categoria, preco, estoque, fotoUrl }), 'Produto adicionado.')
@@ -271,6 +338,17 @@ function TelaEspera({ texto, erro, children }: { texto: string; erro?: boolean; 
         {texto}
       </p>
       {children}
+    </div>
+  );
+}
+
+/** Lembrete fixo de que nada está sendo salvo. */
+function SeloDemo() {
+  return (
+    <div className="pointer-events-none fixed left-1/2 top-2 z-[60] -translate-x-1/2">
+      <span className="rounded-full bg-amber-400 px-3 py-1 text-xs font-bold text-amber-950 shadow-md ring-1 ring-amber-500">
+        Modo demonstração · nada é salvo
+      </span>
     </div>
   );
 }

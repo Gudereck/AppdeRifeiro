@@ -15,6 +15,7 @@ import {
   Package,
   Plus,
   Receipt,
+  Route,
   Search,
   Settings,
   ShieldAlert,
@@ -62,6 +63,8 @@ interface OwnerDashboardProps {
   acoesVariacao: AcoesVariacao;
   usuarioNome: string;
   onSair: () => void;
+  /** O dono também vende: abre a tela do vendedor com os clientes dele e a rota do dia. */
+  onIrParaRua?: () => void;
 }
 
 type Aba = 'cobrancas' | 'produtos' | 'vendedores' | 'configuracoes';
@@ -151,6 +154,7 @@ export const OwnerDashboard: React.FC<OwnerDashboardProps> = ({
   acoesVariacao,
   usuarioNome,
   onSair,
+  onIrParaRua,
 }) => {
   const [aba, setAba] = useState<Aba>('cobrancas');
   const [filtro, setFiltro] = useState<Filtro>('receber');
@@ -235,6 +239,12 @@ export const OwnerDashboard: React.FC<OwnerDashboardProps> = ({
               <CalendarDays className="h-4 w-4" />
               <span className="first-letter:uppercase">{dataPorExtenso(hoje)}</span>
             </p>
+            {onIrParaRua && (
+              <button type="button" onClick={onIrParaRua} className="btn-primario px-3 py-2" title="Vender e cobrar os seus clientes">
+                <Route className="h-4 w-4" /> <span className="hidden sm:inline">Vender e rota do dia</span>
+                <span className="sm:hidden">Rua</span>
+              </button>
+            )}
             <BotaoSair nome={usuarioNome} onSair={onSair} />
           </div>
         </div>

@@ -85,6 +85,10 @@ export const USUARIOS_INICIAIS: Usuario[] = [
     email: 'gustavo@casaeconforto.com.br',
     perfil: 'Dono',
     ativo: true,
+    // O dono também vende: sai da loja para a rota dele
+    partidaLatitude: -23.5405,
+    partidaLongitude: -46.5762,
+    partidaEndereco: 'Loja — Tatuapé',
     inicioExpediente: '08:00',
     fimExpediente: '18:00',
   },
@@ -267,6 +271,31 @@ export const CLIENTES_INICIAIS: Cliente[] = [
     referencia: 'Oficina mecânica no térreo',
     latitude: -23.4985,
     longitude: -46.6311,
+  },
+  // Clientes do próprio dono (ele também vende)
+  {
+    id: 'cli-07',
+    lojaId: LOJA_INICIAL.id,
+    vendedorId: 'u-dono-01',
+    nome: 'Dona Cida Rodrigues',
+    telefone: '(11) 98111-2233',
+    endereco: 'Rua Tuiuti, 1210',
+    bairro: 'Tatuapé',
+    referencia: 'Casa amarela de esquina',
+    latitude: -23.5398,
+    longitude: -46.5781,
+  },
+  {
+    id: 'cli-08',
+    lojaId: LOJA_INICIAL.id,
+    vendedorId: 'u-dono-01',
+    nome: 'Seu Valdir Pereira',
+    telefone: '(11) 97222-3344',
+    endereco: 'Rua da Mooca, 2480 — Fundos',
+    bairro: 'Mooca',
+    referencia: 'Ao lado da farmácia',
+    latitude: -23.5507,
+    longitude: -46.5965,
   },
 ];
 
@@ -676,5 +705,45 @@ export const VENDAS_INICIAIS: Venda[] = [
         ],
       },
     ],
+  },
+
+  // ---------------- Vendas do próprio dono (a mercadoria sai do depósito) ----------------
+
+  // Crediário atrasado há 10 dias (Dona Cida)
+  {
+    id: 'venda-301',
+    lojaId: LOJA_INICIAL.id,
+    modalidade: 'Crediario',
+    clienteId: 'cli-07',
+    vendedorId: 'u-dono-01',
+    criadaEm: '2026-11-05T15:00:00Z',
+    entrada: 25.00,
+    frequencia: 'Mensal',
+    status: 'Ativa',
+    itens: [
+      { id: 'item-301-1', lojaId: LOJA_INICIAL.id, vendaId: 'venda-301', produtoId: 'prod-05', nomeProduto: 'Jogo de Lençol King 4 Peças Percal 300 Fios', quantidade: 1, precoUnitario: 175.00 },
+    ],
+    parcelas: [
+      { id: 'parc-301-1', lojaId: LOJA_INICIAL.id, vendaId: 'venda-301', numero: 1, vencimento: '2026-11-07', valor: 50.00, valorPago: 0, pagamentos: [] },
+      { id: 'parc-301-2', lojaId: LOJA_INICIAL.id, vendaId: 'venda-301', numero: 2, vencimento: '2026-12-07', valor: 50.00, valorPago: 0, pagamentos: [] },
+      { id: 'parc-301-3', lojaId: LOJA_INICIAL.id, vendaId: 'venda-301', numero: 3, vencimento: '2027-01-07', valor: 50.00, valorPago: 0, pagamentos: [] },
+    ],
+  },
+  // Consignado com acerto hoje (Seu Valdir)
+  {
+    id: 'venda-302',
+    lojaId: LOJA_INICIAL.id,
+    modalidade: 'Consignado',
+    clienteId: 'cli-08',
+    vendedorId: 'u-dono-01',
+    criadaEm: '2026-11-07T10:00:00Z',
+    entrada: 0,
+    previsaoAcerto: '2026-11-17',
+    status: 'AguardandoAcerto',
+    itens: [
+      { id: 'item-302-1', lojaId: LOJA_INICIAL.id, vendaId: 'venda-302', produtoId: 'prod-03', nomeProduto: 'Kit 6 Toalhas de Banho Banhão Fio Penteado', quantidade: 1, precoUnitario: 159.50 },
+      { id: 'item-302-2', lojaId: LOJA_INICIAL.id, vendaId: 'venda-302', produtoId: 'prod-01', nomeProduto: 'Jogo de Panelas Antiaderente 7 Peças Turim', quantidade: 1, precoUnitario: 289.90 },
+    ],
+    parcelas: [],
   },
 ];

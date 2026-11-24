@@ -157,6 +157,11 @@ public static class SementeDemo
         var sonia = Freguês(fernanda, "Sônia Regina Moraes", "(11) 98220-5541", "Rua Dr. César", "710", null, "Santana", "Salão de Cabeleireiro Sônia", -23.5018, -46.6289);
         var claudio = Freguês(fernanda, "Cláudio Henrique Souza", "(11) 99540-1280", "Rua Alfredo Pujol", "312", null, "Santana", "Oficina mecânica no térreo", -23.4985, -46.6311);
 
+        // O dono também vende: tem carteira própria e sai da loja para a rota dele
+        dono.DefinirPartida(-23.5405, -46.5762, "Loja — Tatuapé");
+        var cida = Freguês(dono, "Dona Cida Rodrigues", "(11) 98111-2233", "Rua Tuiuti", "1210", null, "Tatuapé", "Casa amarela de esquina", -23.5398, -46.5781);
+        var valdir = Freguês(dono, "Seu Valdir Pereira", "(11) 97222-3344", "Rua da Mooca", "2480", "Fundos", "Mooca", "Ao lado da farmácia", -23.5507, -46.5965);
+
         // ------------------------------------------------ Vendas
         void Registrar(Venda v, LocalEstoque carro)
         {
@@ -202,6 +207,11 @@ public static class SementeDemo
             [new ResultadoItemAcerto(consignadoSonia.Itens[0], 2)], desconto: 19m);
         db.MovimentosEstoque.AddRange(acerto.GerarRetornos(carroFernanda));
         Pagar(consignadoSonia.Parcelas[0], 200m, FormaPagamento.Pix, fernanda, -7); // ficou devendo R$ 100
+
+        // Vendas do próprio dono: a mercadoria sai do depósito
+        var vendaCida = Crediario(cida, dono, 12, 25m, FrequenciaParcelas.Mensal, 3, -10, new ItemNovo(lencol, 1));
+        Registrar(vendaCida, deposito);                                        // atrasada há 10 dias
+        Registrar(Consignado(valdir, dono, 10, 0, new(toalhas, 1), new(turim, 1)), deposito);      // acerto hoje
 
         await db.SaveChangesAsync();
 
