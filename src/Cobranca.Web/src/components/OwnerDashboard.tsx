@@ -251,12 +251,12 @@ export const OwnerDashboard: React.FC<OwnerDashboardProps> = ({
     })
     .sort((a, b) => urgencia(a) - urgencia(b));
 
-  const abas: { id: Aba; label: string; icon: typeof Receipt; alerta?: number }[] = [
-    { id: 'inicio', label: 'Visão geral', icon: LayoutGrid },
-    { id: 'cobrancas', label: 'Cobranças', icon: Receipt, alerta: atrasadas.length },
-    { id: 'produtos', label: 'Produtos', icon: Package, alerta: variacoesParaRepor.length },
-    { id: 'vendedores', label: 'Vendedores', icon: Users },
-    { id: 'configuracoes', label: 'Configurações', icon: Settings },
+  const abas: { id: Aba; label: string; curto: string; icon: typeof Receipt; alerta?: number }[] = [
+    { id: 'inicio', label: 'Visão geral', curto: 'Início', icon: LayoutGrid },
+    { id: 'cobrancas', label: 'Cobranças', curto: 'Cobranças', icon: Receipt, alerta: atrasadas.length },
+    { id: 'produtos', label: 'Produtos', curto: 'Produtos', icon: Package, alerta: variacoesParaRepor.length },
+    { id: 'vendedores', label: 'Vendedores', curto: 'Equipe', icon: Users },
+    { id: 'configuracoes', label: 'Configurações', curto: 'Ajustes', icon: Settings },
   ];
 
   const filtros: { id: Filtro; label: string; qtd?: number }[] = [
@@ -275,7 +275,7 @@ export const OwnerDashboard: React.FC<OwnerDashboardProps> = ({
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 md:flex">
+    <div className="min-h-screen bg-slate-50 pb-20 md:flex md:pb-0">
       {/* Barra lateral (computador) */}
       <aside className="sticky top-0 hidden h-screen w-20 shrink-0 flex-col items-center border-r border-slate-200 bg-white py-5 md:flex">
         <span className="mb-6" title="Vertize">
@@ -312,13 +312,14 @@ export const OwnerDashboard: React.FC<OwnerDashboardProps> = ({
       <div className="min-w-0 flex-1">
         <header className="border-b border-slate-200 bg-white">
           <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3.5 sm:px-6">
-            <p className="min-w-0 truncate text-sm text-slate-600">
-              <span>{loja.nome}</span>
+            <p className="flex min-w-0 items-center gap-2.5 truncate text-sm text-slate-600 md:gap-1">
+              <SimboloVertize tamanho={30} className="shrink-0 md:hidden" />
+              <span className="truncate font-semibold text-slate-900 md:font-normal md:text-slate-600">{loja.nome}</span>
               <span className="hidden sm:inline">
-                {' '}/ <span className="font-semibold text-slate-900">{abaAtual.label}</span>
+                / <span className="font-semibold text-slate-900">{abaAtual.label}</span>
               </span>
             </p>
-            <div className="flex items-center gap-3">
+            <div className="flex shrink-0 items-center gap-1.5 sm:gap-3">
               <p className="hidden items-center gap-2 text-sm text-slate-600 lg:inline-flex">
                 <CalendarDays className="h-4 w-4 text-slate-500" />
                 <span className="first-letter:uppercase">{dataPorExtenso(hoje)}</span>
@@ -341,32 +342,34 @@ export const OwnerDashboard: React.FC<OwnerDashboardProps> = ({
             </div>
           </div>
 
-          {/* Abas (celular) */}
-          <nav className="sem-barra flex gap-1 overflow-x-auto px-2 md:hidden" aria-label="Seções do painel">
-            {abas.map((a) => {
-              const Icon = a.icon;
-              const ativa = aba === a.id;
-              return (
-                <button
-                  key={a.id}
-                  type="button"
-                  onClick={() => irPara(a.id)}
-                  aria-current={ativa ? 'page' : undefined}
-                  className={`relative inline-flex shrink-0 items-center gap-2 px-3 py-3 text-sm font-semibold ${
-                    ativa ? 'text-emerald-700' : 'text-slate-600'
-                  }`}
-                >
-                  <Icon className="h-4 w-4" />
-                  {a.label}
-                  {!!a.alerta && (
-                    <span className="rounded-full bg-red-100 px-1.5 text-xs font-bold text-red-700 tabular-nums">{a.alerta}</span>
-                  )}
-                  {ativa && <span className="absolute inset-x-2 -bottom-px h-0.5 rounded-full bg-emerald-600" />}
-                </button>
-              );
-            })}
-          </nav>
         </header>
+
+        {/* Abas (celular): barra fixa embaixo, como no app do vendedor */}
+        <nav className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-5 border-t border-slate-200 bg-white pb-[env(safe-area-inset-bottom)] md:hidden" aria-label="Seções do painel">
+          {abas.map((a) => {
+            const Icon = a.icon;
+            const ativa = aba === a.id;
+            return (
+              <button
+                key={a.id}
+                type="button"
+                onClick={() => irPara(a.id)}
+                aria-current={ativa ? 'page' : undefined}
+                className={`relative flex flex-col items-center gap-0.5 py-2.5 text-[11px] font-semibold ${ativa ? 'text-emerald-700' : 'text-slate-600'}`}
+              >
+                <span className="relative">
+                  <Icon className="h-5 w-5" />
+                  {!!a.alerta && (
+                    <span className="absolute -right-2.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-bold text-white tabular-nums">
+                      {a.alerta}
+                    </span>
+                  )}
+                </span>
+                {a.curto}
+              </button>
+            );
+          })}
+        </nav>
 
         <main className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6">
         {/* Aviso de plano bloqueado (RN-04 / RN-05) */}
@@ -412,7 +415,7 @@ export const OwnerDashboard: React.FC<OwnerDashboardProps> = ({
               )}
             </div>
 
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
               <Indicador
                 titulo="Recebido este mês"
                 valor={formatarMoeda(recebidoMes)}
@@ -1026,16 +1029,16 @@ function Indicador(props: {
     <button
       type="button"
       onClick={props.onClick}
-      className="btn-tactile flex flex-col rounded-2xl border border-slate-200 bg-white p-5 text-left transition-shadow hover:border-slate-300 hover:shadow-sm"
+      className="btn-tactile flex min-w-0 flex-col rounded-2xl border border-slate-200 bg-white p-3.5 text-left transition-shadow hover:border-slate-300 hover:shadow-sm sm:p-5"
     >
       <div className="flex items-start justify-between gap-3">
-        <span className="text-sm font-medium text-slate-600">{props.titulo}</span>
-        <span className={`inline-flex h-9 w-9 items-center justify-center rounded-xl ${TONS[props.tom].icone}`}>
-          <Icon className="h-[18px] w-[18px]" />
+        <span className="text-[13px] font-medium leading-tight text-slate-600 sm:text-sm">{props.titulo}</span>
+        <span className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl sm:h-9 sm:w-9 ${TONS[props.tom].icone}`}>
+          <Icon className="h-4 w-4 sm:h-[18px] sm:w-[18px]" />
         </span>
       </div>
-      <p className="mt-3 text-2xl font-bold text-slate-900 tabular-nums sm:text-[1.7rem]">{props.valor}</p>
-      <p className={`mt-1 text-sm ${props.alerta ? 'font-medium text-red-700' : 'text-slate-600'}`}>{props.detalhe}</p>
+      <p className="mt-2 truncate text-lg font-bold text-slate-900 tabular-nums sm:mt-3 sm:text-[1.7rem]">{props.valor}</p>
+      <p className={`mt-1 text-xs leading-snug sm:text-sm ${props.alerta ? 'font-medium text-red-700' : 'text-slate-600'}`}>{props.detalhe}</p>
     </button>
   );
 }
@@ -1044,7 +1047,7 @@ function Indicador(props: {
 export function BotaoSair({ nome, onSair }: { nome: string; onSair: () => void }) {
   const [conta, setConta] = useState(false);
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex items-center gap-1 sm:gap-2">
       <InstalarApp jeito="topo" />
       <button
         type="button"
@@ -1059,9 +1062,10 @@ export function BotaoSair({ nome, onSair }: { nome: string; onSair: () => void }
       <button
         type="button"
         onClick={onSair}
-        className="btn-tactile inline-flex items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+        aria-label="Sair"
+        className="btn-tactile inline-flex items-center gap-1.5 rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 sm:px-3"
       >
-        <LogOut className="h-4 w-4" /> Sair
+        <LogOut className="h-4 w-4" /> <span className="hidden sm:inline">Sair</span>
       </button>
       {conta && <MinhaConta nome={nome} onFechar={() => setConta(false)} />}
     </div>

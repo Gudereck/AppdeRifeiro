@@ -67,19 +67,21 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ lojas, hoje, usuarioNome
   return (
     <div className="min-h-screen bg-slate-50">
       <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-4 sm:px-6">
-          <div className="flex items-center gap-3">
-            <SimboloVertize tamanho={36} />
-            <div>
-            <p className="text-xs font-semibold uppercase tracking-wide text-emerald-700">Administração Vertize</p>
-            <h1 className="text-lg font-bold text-slate-900 sm:text-xl">Lojas e mensalidades</h1>
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-6 sm:py-4">
+          <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
+            <SimboloVertize tamanho={32} className="shrink-0" />
+            <div className="min-w-0">
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-emerald-700 sm:text-xs">Administração</p>
+              <h1 className="truncate text-base font-bold text-slate-900 sm:text-xl">
+                Lojas<span className="hidden sm:inline"> e mensalidades</span>
+              </h1>
             </div>
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-3">
             <button
               type="button"
               onClick={() => setNovaLoja(true)}
-              className="btn-tactile inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700"
+              className="btn-tactile hidden items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700 sm:inline-flex"
             >
               <Plus className="h-4 w-4" /> Nova loja
             </button>
@@ -88,7 +90,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ lojas, hoje, usuarioNome
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6">
+      <main className="mx-auto max-w-6xl space-y-6 px-4 py-6 pb-24 sm:px-6 sm:pb-6">
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           <Cartao icone={Wallet} titulo="Receita por mês" valor={formatarMoeda(receitaMensal)} detalhe={plural(pagantes.length, 'loja pagante', 'lojas pagantes')} />
           <Cartao icone={CheckCircle2} titulo="Em dia" valor={String(por('Ativa').length)} detalhe="mensalidade paga" cor="text-emerald-700" onClick={() => setFiltro('Ativa')} />
@@ -142,6 +144,15 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ lojas, hoje, usuarioNome
           registra vendas novas. Loja <strong>cancelada</strong> não consegue entrar no sistema; os dados ficam guardados.
         </p>
       </main>
+
+      {/* Celular: o botão do topo não cabe, fica flutuando embaixo */}
+      <button
+        type="button"
+        onClick={() => setNovaLoja(true)}
+        className="btn-tactile fixed bottom-5 right-4 z-20 inline-flex items-center gap-2 rounded-full bg-emerald-600 px-5 py-3.5 text-sm font-semibold text-white shadow-modal hover:bg-emerald-700 sm:hidden"
+      >
+        <Plus className="h-5 w-5" /> Nova loja
+      </button>
 
       {novaLoja && (
         <NovaLojaForm hoje={hoje} onCriada={(nome) => executar(async () => {}, `${nome} criada.`)} onFechar={() => setNovaLoja(false)} />
@@ -201,7 +212,7 @@ function LinhaLoja({ loja: l, hoje, executar }: { loja: LojaAdmin; hoje: string;
           <div className="min-w-0">
             <p className="font-semibold text-slate-900">{l.nomeFantasia}</p>
             <p className="text-sm text-slate-600">
-              {l.cidade}/{l.uf} · {plural(l.vendedores, 'vendedor', 'vendedores')}
+              {[l.cidade && `${l.cidade}/${l.uf}`, plural(l.vendedores, 'vendedor', 'vendedores')].filter(Boolean).join(' · ')}
             </p>
             <p className="truncate text-sm text-slate-600">{l.donoEmail ?? 'sem dono cadastrado'}</p>
           </div>

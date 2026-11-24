@@ -5,6 +5,7 @@ import { formatarDataCurta, formatarMoeda, obterSaldoParcela, parcelaEstaAtrasad
 import { cobrancasDoDia, CobrancaDoCliente, linkGoogleMaps, montarRota } from '../services/rota';
 import { dataPorExtenso, plural, quandoRelativo } from '../services/datas';
 import { MapaRota } from './MapaRota';
+import { SimboloVertize } from './Logo';
 import { BotaoSair } from './OwnerDashboard';
 import { NovaVenda } from './NovaVenda';
 import { ClienteNovo, NovoCliente } from './NovoCliente';
@@ -67,9 +68,12 @@ export const VendedorApp: React.FC<VendedorAppProps> = ({
     <div className="min-h-screen bg-slate-50 pb-20 md:pb-0">
       <header className="border-b border-slate-200 bg-white">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
-          <div className="min-w-0">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <SimboloVertize tamanho={30} className="shrink-0" />
+            <div className="min-w-0">
             <p className="truncate text-sm text-slate-600 first-letter:uppercase">{dataPorExtenso(hoje)}</p>
             <h1 className="truncate text-lg font-bold text-slate-900">Olá, {vendedor.nome.split(' ')[0]}</h1>
+            </div>
           </div>
           <div className="flex items-center gap-3">
             <button
