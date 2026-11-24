@@ -17,8 +17,8 @@ import {
 } from '../data/mockData';
 import { calcularParcelas, calcularStatusVenda, obterSaldoParcela, valorVendidoNoAcerto } from './calculadoraParcelas';
 import { somarMeses } from './datas';
+import { guardarSessaoDemo, sessaoDemo } from './sessaoDemo';
 
-const CHAVE = 'rotacred.demo';
 const hoje = DATA_HOJE_PADRAO;
 const copia = <T,>(o: T): T => JSON.parse(JSON.stringify(o)) as T;
 const centavos = (n: number) => Math.round(n * 100) / 100;
@@ -27,51 +27,21 @@ class ErroDemo extends Error {}
 
 // ------------------------------------------------------------------ Sessão
 
-export function emDemo(): boolean {
-  try {
-    return !!sessionStorage.getItem(CHAVE);
-  } catch {
-    return false;
-  }
-}
+/** Contas de exemplo e lojas para os atalhos da tela de login. */
+export const contasDemo = () => ({ usuarios: USUARIOS_INICIAIS, lojas: LOJAS_INICIAIS, senha: SENHA_DEMO });
 
-/** Entra com uma conta de exemplo (senha de demonstração). Devolve a mensagem de erro, ou null. */
+/** Entra com uma conta de exemplo (senha de demonstração). Devolve a sessão ou a mensagem de erro. */
 export function entrarDemo(email: string, senha: string): UsuarioDaApi | string {
   const u = estado().usuarios.find((x) => x.email.toLowerCase() === email.trim().toLowerCase());
   if (!u || senha !== SENHA_DEMO) return 'E-mail ou senha incorretos.';
   if (!u.ativo) return 'Seu acesso foi desativado. Fale com o dono da loja.';
   if (u.perfil !== 'Admin' && estado().lojas.find((l) => l.id === u.lojaId)?.statusAssinatura === 'Cancelada')
     return 'O plano desta loja foi cancelado. Fale com o suporte do RotaCred.';
-  try {
-    sessionStorage.setItem(CHAVE, u.id);
-  } catch {
-    /* sem sessionStorage: funciona até recarregar */
-  }
-  idSessao = u.id;
-  return paraSessao(u);
+  const sessao = paraSessao(u);
+  guardarSessaoDemo(sessao);
+  return sessao;
 }
 
-export function sessaoDemo(): UsuarioDaApi | null {
-  let id = idSessao;
-  try {
-    id = sessionStorage.getItem(CHAVE) ?? id;
-  } catch {
-    /* ignora */
-  }
-  const u = id ? estado().usuarios.find((x) => x.id === id) : undefined;
-  return u ? paraSessao(u) : null;
-}
-
-export function sairDemo() {
-  idSessao = null;
-  try {
-    sessionStorage.removeItem(CHAVE);
-  } catch {
-    /* ignora */
-  }
-}
-
-let idSessao: string | null = null;
 const paraSessao = (u: Usuario): UsuarioDaApi => ({
   id: u.id,
   nome: u.nome,

@@ -12,9 +12,9 @@ import type { DadosAcerto } from './components/TelaAcerto';
 import { loginNaApi, sairDaApi, usuarioDoToken, type UsuarioDaApi } from './services/api';
 import * as api from './services/dados';
 import { ErroSessao, type DadosAdmin, type DadosLoja } from './services/dados';
-import * as demo from './services/demo';
-// Só para os atalhos de "contas de demonstração" da tela de login (as mesmas do comando `semente` da API)
-import { LOJAS_INICIAIS, SENHA_DEMO, USUARIOS_INICIAIS } from './data/mockData';
+// A demonstração (contas e dados de exemplo) só existe em desenvolvimento: na versão de produção
+// DEMO_DISPONIVEL é false e services/demo.ts nem entra no pacote (é carregado só quando usado).
+import { DEMO_DISPONIVEL, emDemo, sairDemo, sessaoDemo } from './services/sessaoDemo';
 import type { Cliente, FormaPagamento, Loja, Parcela, Usuario, Venda } from './types/domain';
 
 // Tudo vem da API (src/Cobranca.Api/Telas). Cada ação chama a API e, em seguida, recarrega os dados da tela.
@@ -27,12 +27,17 @@ type Estado =
 
 type Aviso = { tipo: 'erro' | 'ok'; texto: string; fixo?: boolean };
 
-// Inclui o administrador de exemplo: ele só entra no modo demonstração (o de verdade é configurado no .env).
-const CONTAS_DEMO = USUARIOS_INICIAIS;
 const CHAVE_MODO_RUA = 'rotacred.modoRua';
 
+type ContasDemo = { usuarios: Usuario[]; lojas: Loja[]; senha: string };
+
 function App() {
-  const [sessao, setSessao] = useState<UsuarioDaApi | null>(() => usuarioDoToken() ?? demo.sessaoDemo());
+  const [sessao, setSessao] = useState<UsuarioDaApi | null>(() => usuarioDoToken() ?? sessaoDemo());
+  // Atalhos de contas de exemplo na tela de login: só em desenvolvimento
+  const [contasDemo, setContasDemo] = useState<ContasDemo | null>(null);
+  useEffect(() => {
+    if (DEMO_DISPONIVEL) void import('./services/demo').then((d) => setContasDemo(d.contasDemo()));
+  }, []);
   const [estado, setEstado] = useState<Estado>({ tipo: 'carregando' });
   const [selecao, setSelecao] = useState<{ parcela: Parcela; venda: Venda; cliente: Cliente } | null>(null);
   const [aviso, setAviso] = useState<Aviso | null>(null);
@@ -58,7 +63,7 @@ function App() {
 
   const sair = useCallback(() => {
     sairDaApi();
-    demo.sairDemo();
+    sairDemo();
     setSelecao(null);
     setSessao(null);
     setEstado({ tipo: 'carregando' });
@@ -117,11 +122,13 @@ function App() {
   const entrar = async (email: string, senha: string): Promise<string | null> => {
     const r = await loginNaApi(email.trim(), senha);
     if (!r.ok) {
-      // Sem servidor e com uma conta de exemplo: entra no modo demonstração (dados no navegador, nada é salvo)
+      // Só em desenvolvimento: sem servidor e com uma conta de exemplo, entra no modo demonstração
+      // (dados no navegador, nada é salvo). Em produção esta parte não existe.
+      if (!DEMO_DISPONIVEL) return r.erro;
       const semServidor = r.erro.startsWith('Não foi possível falar com o servidor');
-      const contaDeExemplo = CONTAS_DEMO.some((u) => u.email.toLowerCase() === email.trim().toLowerCase());
+      const contaDeExemplo = contasDemo?.usuarios.some((u) => u.email.toLowerCase() === email.trim().toLowerCase());
       if (!semServidor || !contaDeExemplo) return r.erro;
-      const naDemo = demo.entrarDemo(email, senha);
+      const naDemo = (await import('./services/demo')).entrarDemo(email, senha);
       if (typeof naDemo === 'string') return naDemo;
       setEstado({ tipo: 'carregando' });
       setSessao(naDemo);
@@ -136,12 +143,19 @@ function App() {
   // ---------------------------------------------------------------- Telas
 
   if (!sessao) {
-    return <LoginScreen usuarios={CONTAS_DEMO} lojas={LOJAS_INICIAIS} onEntrar={entrar} senhaDemo={SENHA_DEMO} />;
+    return (
+      <LoginScreen
+        usuarios={contasDemo?.usuarios ?? []}
+        lojas={contasDemo?.lojas ?? []}
+        onEntrar={entrar}
+        senhaDemo={contasDemo?.senha}
+      />
+    );
   }
 
   const avisoNaTela = (
     <>
-      {demo.emDemo() && <SeloDemo />}
+      {DEMO_DISPONIVEL && emDemo() && <SeloDemo />}
       {aviso && <AvisoFlutuante aviso={aviso} onFechar={() => setAviso(null)} />}
     </>
   );

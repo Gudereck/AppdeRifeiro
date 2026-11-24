@@ -60,8 +60,17 @@ builder.Services.AddRateLimiter(o =>
 
 var app = builder.Build();
 
-// Comando de terminal para encher um banco vazio com lojas de exemplo (só desenvolvimento)
-if (args.Length > 0 && args[0] == "semente") return await SementeDemo.Executar(app.Services);
+// Comando de terminal para encher um banco vazio com lojas de exemplo. Só em desenvolvimento:
+// em produção (ASPNETCORE_ENVIRONMENT diferente de Development) ele se recusa a rodar.
+if (args.Length > 0 && args[0] == "semente")
+{
+    if (!app.Environment.IsDevelopment())
+    {
+        Console.WriteLine("O comando 'semente' só roda em desenvolvimento. Nada foi feito.");
+        return 1;
+    }
+    return await SementeDemo.Executar(app.Services);
+}
 
 if (app.Environment.IsDevelopment())
 {

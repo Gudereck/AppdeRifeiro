@@ -4,7 +4,11 @@
 
 import type { AcertoItem, Cliente, FormaPagamento, Loja, Parcela, Produto, Usuario, Venda } from '../types/domain';
 import { cabecalhoLogin, sairDaApi } from './api';
-import * as demo from './demo';
+import { DEMO_DISPONIVEL, emDemo } from './sessaoDemo';
+
+// A demonstração (demo.ts e os dados de exemplo) é carregada só quando usada, e só em desenvolvimento:
+// na versão de produção, DEMO_DISPONIVEL é false e esse código nem entra no pacote.
+type Demo = typeof import('./demo');
 
 export interface DadosLoja {
   hoje: string;
@@ -60,13 +64,14 @@ const semNulos = <T,>(o: T): T =>
   JSON.parse(JSON.stringify(o), (_k, v) => (v === null ? undefined : v)) as T;
 
 /** Escolhe entre a API e o modo demonstração a cada chamada. */
-function ou<A extends unknown[], R>(daApi: (...a: A) => Promise<R>, daDemo: (...a: A) => Promise<R>) {
-  return (...a: A): Promise<R> => (demo.emDemo() ? daDemo(...a) : daApi(...a));
+function ou<A extends unknown[], R>(daApi: (...a: A) => Promise<R>, naDemo: (d: Demo) => (...a: A) => Promise<R>) {
+  return (...a: A): Promise<R> =>
+    DEMO_DISPONIVEL && emDemo() ? import('./demo').then((d) => naDemo(d)(...a)) : daApi(...a);
 }
 
 // ------------------------------------------------------------------ Loja (dono e vendedor)
 
-export const carregarDadosLoja = ou(async () => semNulos(await chamar<DadosLoja>('GET', '/telas/dados')), demo.carregarDadosLoja);
+export const carregarDadosLoja = ou(async () => semNulos(await chamar<DadosLoja>('GET', '/telas/dados')), (d) => d.carregarDadosLoja);
 
 export interface ClienteNovoApi {
   nome: string;
@@ -81,7 +86,7 @@ export interface ClienteNovoApi {
 }
 export const criarCliente = ou(
   async (c: ClienteNovoApi) => semNulos(await chamar<Cliente>('POST', '/telas/clientes', { ...c, id: crypto.randomUUID() })),
-  demo.criarCliente,
+  (d) => d.criarCliente,
 );
 
 export interface VendaNovaApi {
@@ -98,38 +103,38 @@ export interface VendaNovaApi {
 /** O id nasce aqui: se a conexão cair e a pessoa tentar de novo, a API não duplica a venda (RN-42). */
 export const criarVenda = ou(
   async (v: VendaNovaApi) => semNulos(await chamar<Venda>('POST', '/telas/vendas', { ...v, id: crypto.randomUUID() })),
-  demo.criarVenda,
+  (d) => d.criarVenda,
 );
 
 export const acertar = ou(
   async (vendaId: string, d: { itens: AcertoItem[]; desconto: number; quantidadeParcelas: number; frequencia: string }) =>
     semNulos(await chamar<Venda>('POST', `/telas/vendas/${vendaId}/acerto`, { ...d, id: crypto.randomUUID() })),
-  demo.acertar,
+  (d) => d.acertar,
 );
 
 export const receber = ou(
   async (parcela: Parcela, valor: number, forma: FormaPagamento, fotoReciboUrl?: string) =>
     semNulos(await chamar<Venda>('POST', `/telas/parcelas/${parcela.id}/pagamentos`, { id: crypto.randomUUID(), valor, forma, fotoReciboUrl })),
-  demo.receber,
+  (d) => d.receber,
 );
 
 // Só o dono
 export const criarProduto = ou(
   (p: { nome: string; categoria: string; preco: number; estoque: number; fotoUrl?: string }) =>
     chamar<{ id: string }>('POST', '/telas/produtos', p),
-  demo.criarProduto,
+  (d) => d.criarProduto,
 );
-export const mudarPreco = ou((id: string, preco: number) => chamar<void>('PUT', `/telas/produtos/${id}/preco`, { preco }), demo.mudarPreco);
+export const mudarPreco = ou((id: string, preco: number) => chamar<void>('PUT', `/telas/produtos/${id}/preco`, { preco }), (d) => d.mudarPreco);
 export const mudarFoto = ou(
   (id: string, fotoUrl: string | undefined) => chamar<void>('PUT', `/telas/produtos/${id}/foto`, { fotoUrl: fotoUrl ?? null }),
-  demo.mudarFoto,
+  (d) => d.mudarFoto,
 );
-export const mudarAtivoProduto = ou((id: string, ativo: boolean) => chamar<void>('PUT', `/telas/produtos/${id}/ativo`, { ativo }), demo.mudarAtivoProduto);
+export const mudarAtivoProduto = ou((id: string, ativo: boolean) => chamar<void>('PUT', `/telas/produtos/${id}/ativo`, { ativo }), (d) => d.mudarAtivoProduto);
 export const ajustarEstoque = ou(
   (id: string, diferenca: number) => chamar<void>('POST', `/telas/produtos/${id}/estoque`, { diferenca }),
-  demo.ajustarEstoque,
+  (d) => d.ajustarEstoque,
 );
-export const registrarAvaria = ou((id: string) => chamar<void>('POST', `/telas/produtos/${id}/avaria`), demo.registrarAvaria);
+export const registrarAvaria = ou((id: string) => chamar<void>('POST', `/telas/produtos/${id}/avaria`), (d) => d.registrarAvaria);
 
 // Cores e tamanhos (variações)
 export interface VariacaoApi {
@@ -144,38 +149,38 @@ export interface VariacaoApi {
 }
 export const adicionarVariacao = ou(
   (produtoId: string, v: VariacaoApi) => chamar<{ id: string }>('POST', `/telas/produtos/${produtoId}/variacoes`, v),
-  demo.adicionarVariacao,
+  (d) => d.adicionarVariacao,
 );
-export const alterarVariacao = ou((id: string, v: VariacaoApi) => chamar<void>('PUT', `/telas/variacoes/${id}`, v), demo.alterarVariacao);
+export const alterarVariacao = ou((id: string, v: VariacaoApi) => chamar<void>('PUT', `/telas/variacoes/${id}`, v), (d) => d.alterarVariacao);
 export const mudarAtivoVariacao = ou(
   (id: string, ativo: boolean) => chamar<void>('PUT', `/telas/variacoes/${id}/ativo`, { ativo }),
-  demo.mudarAtivoVariacao,
+  (d) => d.mudarAtivoVariacao,
 );
 export const ajustarEstoqueVariacao = ou(
   (id: string, diferenca: number) => chamar<void>('POST', `/telas/variacoes/${id}/estoque`, { diferenca }),
-  demo.ajustarEstoqueVariacao,
+  (d) => d.ajustarEstoqueVariacao,
 );
-export const registrarAvariaVariacao = ou((id: string) => chamar<void>('POST', `/telas/variacoes/${id}/avaria`), demo.registrarAvariaVariacao);
+export const registrarAvariaVariacao = ou((id: string) => chamar<void>('POST', `/telas/variacoes/${id}/avaria`), (d) => d.registrarAvariaVariacao);
 export const mudarAtivoUsuario = ou(
   (id: string, ativo: boolean) => chamar<void>('PUT', `/telas/usuarios/${id}/ativo`, { ativo }),
-  demo.mudarAtivoUsuario,
+  (d) => d.mudarAtivoUsuario,
 );
 export const configurarLoja = ou(
   (c: { multaEJurosAtivos?: boolean; percentualMulta?: number; percentualJurosMensal?: number; minutosPorVisita?: number }) =>
     chamar<void>('PUT', '/telas/loja', c),
-  demo.configurarLoja,
+  (d) => d.configurarLoja,
 );
 
 // ------------------------------------------------------------------ Administrador
 
-export const carregarDadosAdmin = ou(async () => semNulos(await chamar<DadosAdmin>('GET', '/telas/admin/dados')), demo.carregarDadosAdmin);
+export const carregarDadosAdmin = ou(async () => semNulos(await chamar<DadosAdmin>('GET', '/telas/admin/dados')), (d) => d.carregarDadosAdmin);
 export const criarLoja = ou(
   (l: { nome: string; cidade: string; valorMensalidade: number; diasDeTeste: number; donoNome: string; donoEmail: string }) =>
     chamar<{ lojaId: string; donoEmail: string; senhaTemporaria: string }>('POST', '/telas/admin/lojas', l),
-  demo.criarLoja,
+  (d) => d.criarLoja,
 );
-export const registrarPagamentoLoja = ou((lojaId: string) => chamar<void>('POST', `/telas/admin/lojas/${lojaId}/pagamento`), demo.registrarPagamentoLoja);
+export const registrarPagamentoLoja = ou((lojaId: string) => chamar<void>('POST', `/telas/admin/lojas/${lojaId}/pagamento`), (d) => d.registrarPagamentoLoja);
 export const mudarSituacaoLoja = ou(
   (lojaId: string, situacao: string) => chamar<void>('PUT', `/telas/admin/lojas/${lojaId}/situacao`, { situacao }),
-  demo.mudarSituacaoLoja,
+  (d) => d.mudarSituacaoLoja,
 );
