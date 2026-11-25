@@ -385,7 +385,8 @@ namespace Cobranca.Infrastructure.Dados.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("Documento")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasFilter("\"Documento\" <> ''");
 
                     b.ToTable("Lojas", t =>
                         {

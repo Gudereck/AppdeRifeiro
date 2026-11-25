@@ -13,7 +13,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace Cobranca.Infrastructure.Dados.Migrations
 {
     [DbContext(typeof(CobrancaDbContext))]
-    [Migration("20261121144155_VariacoesDeProduto")]
+    [Migration("20261121222909_VariacoesDeProduto")]
     partial class VariacoesDeProduto
     {
         /// <inheritdoc />
@@ -26,110 +26,10 @@ namespace Cobranca.Infrastructure.Dados.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
-            modelBuilder.Entity("Cobranca.Domain.Entidades.Acerto", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .HasColumnType("uuid");
-
-                    b.Property<string>("AssinaturaClienteUrl")
-                        .HasMaxLength(500)
-                        .HasColumnType("character varying(500)");
-
-                    b.Property<DateTime>("AtualizadoEm")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<DateTime>("CriadoEm")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<decimal>("Desconto")
-                        .HasPrecision(10, 2)
-                        .HasColumnType("numeric(10,2)");
-
-                    b.Property<Guid>("LojaId")
-                        .HasColumnType("uuid");
-
-                    b.Property<DateTime>("RealizadoEm")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<Guid>("RealizadoPorId")
-                        .HasColumnType("uuid");
-
-                    b.Property<Guid>("VendaId")
-                        .HasColumnType("uuid");
-
-                    b.Property<uint>("Versao")
-                        .IsConcurrencyToken()
-                        .ValueGeneratedOnAddOrUpdate()
-                        .HasColumnType("xid")
-                        .HasColumnName("xmin");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("LojaId", "RealizadoPorId");
-
-                    b.HasIndex("LojaId", "VendaId")
-                        .IsUnique();
-
-                    b.ToTable("Acertos", t =>
-                        {
-                            t.HasCheckConstraint("CK_Acertos_Desconto", "\"Desconto\" >= 0");
-                        });
-                });
-
-            modelBuilder.Entity("Cobranca.Domain.Entidades.AcertoItem", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .HasColumnType("uuid");
-
-                    b.Property<Guid>("AcertoId")
-                        .HasColumnType("uuid");
-
-                    b.Property<DateTime>("AtualizadoEm")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<DateTime>("CriadoEm")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<Guid>("ItemVendaId")
-                        .HasColumnType("uuid");
-
-                    b.Property<Guid>("LojaId")
-                        .HasColumnType("uuid");
-
-                    b.Property<int>("QuantidadeBrinde")
-                        .HasColumnType("integer");
-
-                    b.Property<int>("QuantidadeVendida")
-                        .HasColumnType("integer");
-
-                    b.Property<uint>("Versao")
-                        .IsConcurrencyToken()
-                        .ValueGeneratedOnAddOrUpdate()
-                        .HasColumnType("xid")
-                        .HasColumnName("xmin");
-
-                    b.HasKey("Id");
-
-                    b.HasAlternateKey("LojaId", "Id");
-
-                    b.HasIndex("AcertoId", "ItemVendaId")
-                        .IsUnique();
-
-                    b.HasIndex("LojaId", "AcertoId");
-
-                    b.HasIndex("LojaId", "ItemVendaId");
-
-                    b.ToTable("AcertosItens", null, t =>
-                        {
-                            t.HasCheckConstraint("CK_AcertosItens_Brinde", "\"QuantidadeBrinde\" >= 0");
-
-                            t.HasCheckConstraint("CK_AcertosItens_Vendida", "\"QuantidadeVendida\" >= 0");
-                        });
-                });
-
             modelBuilder.Entity("Cobranca.Domain.Entidades.Administrador", b =>
                 {
                     b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
                     b.Property<bool>("Ativo")
@@ -161,10 +61,14 @@ namespace Cobranca.Infrastructure.Dados.Migrations
             modelBuilder.Entity("Cobranca.Domain.Entidades.Assinatura", b =>
                 {
                     b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
                     b.Property<DateTime?>("CanceladaEm")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateOnly?>("CobrarAPartirDe")
+                        .HasColumnType("date");
 
                     b.Property<int>("DiaVencimento")
                         .HasColumnType("integer");
@@ -230,39 +134,6 @@ namespace Cobranca.Infrastructure.Dados.Migrations
                     b.ToTable("Categorias");
                 });
 
-            modelBuilder.Entity("Cobranca.Domain.Entidades.CategoriaDespesa", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .HasColumnType("uuid");
-
-                    b.Property<DateTime>("AtualizadoEm")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<DateTime>("CriadoEm")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<Guid>("LojaId")
-                        .HasColumnType("uuid");
-
-                    b.Property<string>("Nome")
-                        .IsRequired()
-                        .HasMaxLength(100)
-                        .HasColumnType("character varying(100)");
-
-                    b.Property<uint>("Versao")
-                        .IsConcurrencyToken()
-                        .ValueGeneratedOnAddOrUpdate()
-                        .HasColumnType("xid")
-                        .HasColumnName("xmin");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("LojaId", "Nome")
-                        .IsUnique();
-
-                    b.ToTable("CategoriasDespesa", (string)null);
-                });
-
             modelBuilder.Entity("Cobranca.Domain.Entidades.Cliente", b =>
                 {
                     b.Property<Guid>("Id")
@@ -270,11 +141,6 @@ namespace Cobranca.Infrastructure.Dados.Migrations
 
                     b.Property<DateTime>("AtualizadoEm")
                         .HasColumnType("timestamp with time zone");
-
-                    b.Property<string>("Cpf")
-                        .HasMaxLength(11)
-                        .HasColumnType("character(11)")
-                        .IsFixedLength();
 
                     b.Property<DateTime>("CriadoEm")
                         .HasColumnType("timestamp with time zone");
@@ -360,10 +226,6 @@ namespace Cobranca.Infrastructure.Dados.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("LojaId", "Cpf")
-                        .IsUnique()
-                        .HasFilter("\"Cpf\" IS NOT NULL");
-
                     b.HasIndex("LojaId", "VendedorId");
 
                     b.ToTable("Clientes", t =>
@@ -425,164 +287,6 @@ namespace Cobranca.Infrastructure.Dados.Migrations
                         });
                 });
 
-            modelBuilder.Entity("Cobranca.Domain.Entidades.DescontoParcela", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .HasColumnType("uuid");
-
-                    b.Property<DateTime>("AtualizadoEm")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<DateTime>("ConcedidoEm")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<Guid>("ConcedidoPorId")
-                        .HasColumnType("uuid");
-
-                    b.Property<DateTime>("CriadoEm")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<Guid>("LojaId")
-                        .HasColumnType("uuid");
-
-                    b.Property<string>("Motivo")
-                        .IsRequired()
-                        .HasMaxLength(300)
-                        .HasColumnType("character varying(300)");
-
-                    b.Property<Guid>("ParcelaId")
-                        .HasColumnType("uuid");
-
-                    b.Property<decimal>("Valor")
-                        .HasPrecision(10, 2)
-                        .HasColumnType("numeric(10,2)");
-
-                    b.Property<uint>("Versao")
-                        .IsConcurrencyToken()
-                        .ValueGeneratedOnAddOrUpdate()
-                        .HasColumnType("xid")
-                        .HasColumnName("xmin");
-
-                    b.HasKey("Id");
-
-                    b.HasAlternateKey("LojaId", "Id");
-
-                    b.HasIndex("LojaId", "ConcedidoPorId");
-
-                    b.HasIndex("LojaId", "ParcelaId");
-
-                    b.ToTable("DescontosParcela", null, t =>
-                        {
-                            t.HasCheckConstraint("CK_DescontosParcela_Valor", "\"Valor\" > 0");
-                        });
-                });
-
-            modelBuilder.Entity("Cobranca.Domain.Entidades.Despesa", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .HasColumnType("uuid");
-
-                    b.Property<DateTime>("AtualizadoEm")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<Guid>("CategoriaId")
-                        .HasColumnType("uuid");
-
-                    b.Property<DateTime>("CriadoEm")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<DateOnly>("Data")
-                        .HasColumnType("date");
-
-                    b.Property<string>("Descricao")
-                        .HasMaxLength(300)
-                        .HasColumnType("character varying(300)");
-
-                    b.Property<string>("FotoComprovanteUrl")
-                        .HasMaxLength(500)
-                        .HasColumnType("character varying(500)");
-
-                    b.Property<Guid>("LojaId")
-                        .HasColumnType("uuid");
-
-                    b.Property<Guid>("UsuarioId")
-                        .HasColumnType("uuid");
-
-                    b.Property<decimal>("Valor")
-                        .HasPrecision(10, 2)
-                        .HasColumnType("numeric(10,2)");
-
-                    b.Property<uint>("Versao")
-                        .IsConcurrencyToken()
-                        .ValueGeneratedOnAddOrUpdate()
-                        .HasColumnType("xid")
-                        .HasColumnName("xmin");
-
-                    b.HasKey("Id");
-
-                    b.HasAlternateKey("LojaId", "Id");
-
-                    b.HasIndex("LojaId", "CategoriaId");
-
-                    b.HasIndex("LojaId", "UsuarioId", "Data");
-
-                    b.ToTable("Despesas", t =>
-                        {
-                            t.HasCheckConstraint("CK_Despesas_Valor", "\"Valor\" > 0");
-                        });
-                });
-
-            modelBuilder.Entity("Cobranca.Domain.Entidades.Fechamento", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .HasColumnType("uuid");
-
-                    b.Property<DateTime>("AtualizadoEm")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<DateTime>("CriadoEm")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<DateTime>("FechadoEm")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<Guid>("FechadoPorId")
-                        .HasColumnType("uuid");
-
-                    b.Property<DateOnly>("Fim")
-                        .HasColumnType("date");
-
-                    b.Property<DateOnly>("Inicio")
-                        .HasColumnType("date");
-
-                    b.Property<Guid>("LojaId")
-                        .HasColumnType("uuid");
-
-                    b.Property<Guid>("VendedorId")
-                        .HasColumnType("uuid");
-
-                    b.Property<uint>("Versao")
-                        .IsConcurrencyToken()
-                        .ValueGeneratedOnAddOrUpdate()
-                        .HasColumnType("xid")
-                        .HasColumnName("xmin");
-
-                    b.HasKey("Id");
-
-                    b.HasAlternateKey("LojaId", "Id");
-
-                    b.HasIndex("LojaId", "FechadoPorId");
-
-                    b.HasIndex("LojaId", "VendedorId");
-
-                    b.HasIndex("VendedorId", "Fim");
-
-                    b.ToTable("Fechamentos", t =>
-                        {
-                            t.HasCheckConstraint("CK_Fechamentos_Periodo", "\"Fim\" >= \"Inicio\"");
-                        });
-                });
-
             modelBuilder.Entity("Cobranca.Domain.Entidades.ItemVenda", b =>
                 {
                     b.Property<Guid>("Id")
@@ -601,6 +305,9 @@ namespace Cobranca.Infrastructure.Dados.Migrations
                         .HasPrecision(10, 2)
                         .HasColumnType("numeric(10,2)");
 
+                    b.Property<Guid>("ProdutoId")
+                        .HasColumnType("uuid");
+
                     b.Property<int>("Quantidade")
                         .HasColumnType("integer");
 
@@ -618,12 +325,12 @@ namespace Cobranca.Infrastructure.Dados.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("LojaId", "VariacaoId");
-
                     b.HasIndex("LojaId", "VendaId");
 
                     b.HasIndex("VendaId", "VariacaoId")
                         .IsUnique();
+
+                    b.HasIndex("LojaId", "ProdutoId", "VariacaoId");
 
                     b.ToTable("ItensVenda", t =>
                         {
@@ -633,123 +340,11 @@ namespace Cobranca.Infrastructure.Dados.Migrations
                         });
                 });
 
-            modelBuilder.Entity("Cobranca.Domain.Entidades.Lembrete", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .HasColumnType("uuid");
-
-                    b.Property<DateTime>("AtualizadoEm")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<Guid?>("ClienteId")
-                        .HasColumnType("uuid");
-
-                    b.Property<DateTime?>("ConcluidoEm")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<DateTime>("CriadoEm")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<Guid>("LojaId")
-                        .HasColumnType("uuid");
-
-                    b.Property<Guid?>("ParcelaId")
-                        .HasColumnType("uuid");
-
-                    b.Property<DateTime>("Quando")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<string>("Texto")
-                        .IsRequired()
-                        .HasMaxLength(500)
-                        .HasColumnType("character varying(500)");
-
-                    b.Property<Guid>("UsuarioId")
-                        .HasColumnType("uuid");
-
-                    b.Property<uint>("Versao")
-                        .IsConcurrencyToken()
-                        .ValueGeneratedOnAddOrUpdate()
-                        .HasColumnType("xid")
-                        .HasColumnName("xmin");
-
-                    b.HasKey("Id");
-
-                    b.HasAlternateKey("LojaId", "Id");
-
-                    b.HasIndex("LojaId", "ClienteId");
-
-                    b.HasIndex("LojaId", "ParcelaId");
-
-                    b.HasIndex("LojaId", "UsuarioId");
-
-                    b.HasIndex("UsuarioId", "Quando")
-                        .HasFilter("\"ConcluidoEm\" IS NULL");
-
-                    b.ToTable("Lembretes");
-                });
-
-            modelBuilder.Entity("Cobranca.Domain.Entidades.LocalEstoque", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .HasColumnType("uuid");
-
-                    b.Property<bool>("Ativo")
-                        .HasColumnType("boolean");
-
-                    b.Property<DateTime>("AtualizadoEm")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<DateTime>("CriadoEm")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<Guid>("LojaId")
-                        .HasColumnType("uuid");
-
-                    b.Property<string>("Nome")
-                        .IsRequired()
-                        .HasMaxLength(100)
-                        .HasColumnType("character varying(100)");
-
-                    b.Property<Guid?>("ResponsavelId")
-                        .HasColumnType("uuid");
-
-                    b.Property<string>("Tipo")
-                        .IsRequired()
-                        .HasMaxLength(20)
-                        .HasColumnType("character varying(20)");
-
-                    b.Property<uint>("Versao")
-                        .IsConcurrencyToken()
-                        .ValueGeneratedOnAddOrUpdate()
-                        .HasColumnType("xid")
-                        .HasColumnName("xmin");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("LojaId")
-                        .IsUnique()
-                        .HasDatabaseName("IX_LocaisEstoque_UmAvariadosPorLoja")
-                        .HasFilter("\"Tipo\" = 'Avariados'");
-
-                    b.HasIndex("LojaId", "ResponsavelId")
-                        .IsUnique()
-                        .HasFilter("\"ResponsavelId\" IS NOT NULL");
-
-                    b.ToTable("LocaisEstoque", t =>
-                        {
-                            t.HasCheckConstraint("CK_LocaisEstoque_Responsavel", "(\"Tipo\" = 'Vendedor') = (\"ResponsavelId\" IS NOT NULL)");
-                        });
-                });
-
             modelBuilder.Entity("Cobranca.Domain.Entidades.Loja", b =>
                 {
                     b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
-
-                    b.Property<string>("ChavePix")
-                        .HasMaxLength(100)
-                        .HasColumnType("character varying(100)");
 
                     b.Property<string>("Cidade")
                         .IsRequired()
@@ -796,7 +391,8 @@ namespace Cobranca.Infrastructure.Dados.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("Documento")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasFilter("\"Documento\" <> ''");
 
                     b.ToTable("Lojas", t =>
                         {
@@ -811,6 +407,7 @@ namespace Cobranca.Infrastructure.Dados.Migrations
             modelBuilder.Entity("Cobranca.Domain.Entidades.Mensalidade", b =>
                 {
                     b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
                     b.Property<Guid>("AssinaturaId")
@@ -850,9 +447,6 @@ namespace Cobranca.Infrastructure.Dados.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid");
 
-                    b.Property<Guid?>("AcertoId")
-                        .HasColumnType("uuid");
-
                     b.Property<DateTime>("AtualizadoEm")
                         .HasColumnType("timestamp with time zone");
 
@@ -862,13 +456,18 @@ namespace Cobranca.Infrastructure.Dados.Migrations
                     b.Property<Guid?>("ItemVendaId")
                         .HasColumnType("uuid");
 
-                    b.Property<Guid>("LocalId")
-                        .HasColumnType("uuid");
+                    b.Property<string>("Local")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
 
                     b.Property<Guid>("LojaId")
                         .HasColumnType("uuid");
 
                     b.Property<Guid?>("OcorrenciaId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ProdutoId")
                         .HasColumnType("uuid");
 
                     b.Property<int>("Quantidade")
@@ -878,9 +477,6 @@ namespace Cobranca.Infrastructure.Dados.Migrations
                         .IsRequired()
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
-
-                    b.Property<Guid?>("TransferenciaId")
-                        .HasColumnType("uuid");
 
                     b.Property<Guid>("UsuarioId")
                         .HasColumnType("uuid");
@@ -902,25 +498,21 @@ namespace Cobranca.Infrastructure.Dados.Migrations
                         .IsUnique()
                         .HasFilter("\"ItemVendaId\" IS NOT NULL");
 
-                    b.HasIndex("LojaId", "AcertoId");
-
                     b.HasIndex("LojaId", "ItemVendaId");
 
                     b.HasIndex("LojaId", "OcorrenciaId");
 
-                    b.HasIndex("LojaId", "TransferenciaId");
-
                     b.HasIndex("LojaId", "UsuarioId");
 
-                    b.HasIndex("LojaId", "VariacaoId");
+                    b.HasIndex("LojaId", "ProdutoId", "Local");
 
-                    b.HasIndex("LojaId", "LocalId", "VariacaoId");
+                    b.HasIndex("LojaId", "ProdutoId", "VariacaoId");
+
+                    b.HasIndex("LojaId", "VariacaoId", "Local");
 
                     b.ToTable("MovimentosEstoque", t =>
                         {
                             t.HasCheckConstraint("CK_MovimentosEstoque_Quantidade", "\"Quantidade\" <> 0");
-
-                            t.HasCheckConstraint("CK_MovimentosEstoque_UmaOrigem", "num_nonnulls(\"ItemVendaId\", \"AcertoId\", \"OcorrenciaId\", \"TransferenciaId\") <= 1");
                         });
                 });
 
@@ -962,6 +554,9 @@ namespace Cobranca.Infrastructure.Dados.Migrations
                         .HasPrecision(10, 2)
                         .HasColumnType("numeric(10,2)");
 
+                    b.Property<Guid?>("ProdutoNovoId")
+                        .HasColumnType("uuid");
+
                     b.Property<int>("Quantidade")
                         .HasColumnType("integer");
 
@@ -995,15 +590,17 @@ namespace Cobranca.Infrastructure.Dados.Migrations
 
                     b.HasIndex("LojaId", "RegistradaPorId");
 
-                    b.HasIndex("LojaId", "VariacaoNovaId");
+                    b.HasIndex("LojaId", "ProdutoNovoId", "VariacaoNovaId");
 
                     b.ToTable("Ocorrencias", t =>
                         {
+                            t.HasCheckConstraint("CK_Ocorrencias_ProdutoEVariacao", "(\"ProdutoNovoId\" IS NULL) = (\"VariacaoNovaId\" IS NULL)");
+
+                            t.HasCheckConstraint("CK_Ocorrencias_ProdutoNovo", "(\"VariacaoNovaId\" IS NOT NULL) = (\"Tipo\" = 'TrocaOutroProduto')");
+
                             t.HasCheckConstraint("CK_Ocorrencias_Quantidade", "\"Quantidade\" > 0");
 
                             t.HasCheckConstraint("CK_Ocorrencias_Valor", "\"Valor\" >= 0");
-
-                            t.HasCheckConstraint("CK_Ocorrencias_VariacaoNova", "(\"VariacaoNovaId\" IS NOT NULL) = (\"Tipo\" = 'TrocaOutroProduto')");
                         });
                 });
 
@@ -1017,11 +614,6 @@ namespace Cobranca.Infrastructure.Dados.Migrations
 
                     b.Property<DateTime>("CriadoEm")
                         .HasColumnType("timestamp with time zone");
-
-                    b.Property<string>("Forma")
-                        .IsRequired()
-                        .HasMaxLength(20)
-                        .HasColumnType("character varying(20)");
 
                     b.Property<string>("FotoReciboUrl")
                         .HasMaxLength(500)
@@ -1097,6 +689,8 @@ namespace Cobranca.Infrastructure.Dados.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasAlternateKey("LojaId", "Id");
+
                     b.HasIndex("LojaId", "ClienteId");
 
                     b.HasIndex("LojaId", "RotaId");
@@ -1130,12 +724,6 @@ namespace Cobranca.Infrastructure.Dados.Migrations
                     b.Property<int>("Numero")
                         .HasColumnType("integer");
 
-                    b.Property<DateTime?>("PerdaRegistradaEm")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<Guid?>("PerdaRegistradaPorId")
-                        .HasColumnType("uuid");
-
                     b.Property<decimal>("Valor")
                         .HasPrecision(10, 2)
                         .HasColumnType("numeric(10,2)");
@@ -1154,8 +742,6 @@ namespace Cobranca.Infrastructure.Dados.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("LojaId", "PerdaRegistradaPorId");
-
                     b.HasIndex("LojaId", "Vencimento");
 
                     b.HasIndex("LojaId", "VendaId");
@@ -1167,8 +753,6 @@ namespace Cobranca.Infrastructure.Dados.Migrations
                         {
                             t.HasCheckConstraint("CK_Parcelas_Numero", "\"Numero\" BETWEEN 1 AND 12");
 
-                            t.HasCheckConstraint("CK_Parcelas_Perda", "(\"PerdaRegistradaEm\" IS NULL) = (\"PerdaRegistradaPorId\" IS NULL)");
-
                             t.HasCheckConstraint("CK_Parcelas_Valor", "\"Valor\" > 0");
                         });
                 });
@@ -1176,6 +760,7 @@ namespace Cobranca.Infrastructure.Dados.Migrations
             modelBuilder.Entity("Cobranca.Domain.Entidades.Plano", b =>
                 {
                     b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
                     b.Property<bool>("Ativo")
@@ -1230,10 +815,6 @@ namespace Cobranca.Infrastructure.Dados.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
-                    b.Property<decimal>("Preco")
-                        .HasPrecision(10, 2)
-                        .HasColumnType("numeric(10,2)");
-
                     b.Property<uint>("Versao")
                         .IsConcurrencyToken()
                         .ValueGeneratedOnAddOrUpdate()
@@ -1246,10 +827,41 @@ namespace Cobranca.Infrastructure.Dados.Migrations
 
                     b.HasIndex("LojaId", "CategoriaId");
 
-                    b.ToTable("Produtos", t =>
-                        {
-                            t.HasCheckConstraint("CK_Produtos_Preco", "\"Preco\" > 0");
-                        });
+                    b.ToTable("Produtos");
+                });
+
+            modelBuilder.Entity("Cobranca.Domain.Entidades.RedefinicaoSenha", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("CodigoHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character(64)")
+                        .IsFixedLength();
+
+                    b.Property<DateTime>("CriadaEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("ExpiraEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("UsadaEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("UsuarioId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CodigoHash")
+                        .IsUnique();
+
+                    b.HasIndex("UsuarioId");
+
+                    b.ToTable("RedefinicoesSenha");
                 });
 
             modelBuilder.Entity("Cobranca.Domain.Entidades.Rota", b =>
@@ -1298,52 +910,6 @@ namespace Cobranca.Infrastructure.Dados.Migrations
                         });
                 });
 
-            modelBuilder.Entity("Cobranca.Domain.Entidades.Transferencia", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .HasColumnType("uuid");
-
-                    b.Property<DateTime>("AtualizadoEm")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<DateTime>("CriadoEm")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<Guid>("DestinoId")
-                        .HasColumnType("uuid");
-
-                    b.Property<Guid>("LojaId")
-                        .HasColumnType("uuid");
-
-                    b.Property<Guid>("OrigemId")
-                        .HasColumnType("uuid");
-
-                    b.Property<DateTime>("RealizadaEm")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<Guid>("RealizadaPorId")
-                        .HasColumnType("uuid");
-
-                    b.Property<uint>("Versao")
-                        .IsConcurrencyToken()
-                        .ValueGeneratedOnAddOrUpdate()
-                        .HasColumnType("xid")
-                        .HasColumnName("xmin");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("LojaId", "DestinoId");
-
-                    b.HasIndex("LojaId", "OrigemId");
-
-                    b.HasIndex("LojaId", "RealizadaPorId");
-
-                    b.ToTable("Transferencias", t =>
-                        {
-                            t.HasCheckConstraint("CK_Transferencias_Locais", "\"OrigemId\" <> \"DestinoId\"");
-                        });
-                });
-
             modelBuilder.Entity("Cobranca.Domain.Entidades.Usuario", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1354,10 +920,6 @@ namespace Cobranca.Infrastructure.Dados.Migrations
 
                     b.Property<DateTime>("AtualizadoEm")
                         .HasColumnType("timestamp with time zone");
-
-                    b.Property<string>("ChavePix")
-                        .HasMaxLength(100)
-                        .HasColumnType("character varying(100)");
 
                     b.Property<DateTime>("CriadoEm")
                         .HasColumnType("timestamp with time zone");
@@ -1431,25 +993,20 @@ namespace Cobranca.Infrastructure.Dados.Migrations
                     b.Property<DateTime>("AtualizadoEm")
                         .HasColumnType("timestamp with time zone");
 
-                    b.Property<string>("Codigo")
-                        .HasMaxLength(60)
-                        .HasColumnType("character varying(60)");
-
                     b.Property<string>("Cor")
-                        .HasMaxLength(60)
-                        .HasColumnType("character varying(60)");
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasDefaultValue("");
 
                     b.Property<DateTime>("CriadoEm")
                         .HasColumnType("timestamp with time zone");
 
-                    b.Property<string>("FotoUrl")
-                        .HasMaxLength(500)
-                        .HasColumnType("character varying(500)");
-
                     b.Property<Guid>("LojaId")
                         .HasColumnType("uuid");
 
-                    b.Property<decimal?>("PrecoProprio")
+                    b.Property<decimal>("Preco")
                         .HasPrecision(10, 2)
                         .HasColumnType("numeric(10,2)");
 
@@ -1457,8 +1014,11 @@ namespace Cobranca.Infrastructure.Dados.Migrations
                         .HasColumnType("uuid");
 
                     b.Property<string>("Tamanho")
-                        .HasMaxLength(30)
-                        .HasColumnType("character varying(30)");
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasDefaultValue("");
 
                     b.Property<uint>("Versao")
                         .IsConcurrencyToken()
@@ -1466,22 +1026,23 @@ namespace Cobranca.Infrastructure.Dados.Migrations
                         .HasColumnType("xid")
                         .HasColumnName("xmin");
 
+                    b.Property<string>("Voltagem")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasDefaultValue("");
+
                     b.HasKey("Id");
 
-                    b.HasIndex("LojaId", "Codigo")
-                        .IsUnique()
-                        .HasFilter("\"Codigo\" IS NOT NULL");
+                    b.HasAlternateKey("LojaId", "Id");
 
-                    b.HasIndex("LojaId", "ProdutoId");
-
-                    b.HasIndex("ProdutoId", "Cor", "Tamanho")
+                    b.HasIndex("ProdutoId", "Cor", "Tamanho", "Voltagem")
                         .IsUnique();
 
-                    NpgsqlIndexBuilderExtensions.AreNullsDistinct(b.HasIndex("ProdutoId", "Cor", "Tamanho"), false);
-
-                    b.ToTable("Variacoes", null, t =>
+                    b.ToTable("Variacoes", t =>
                         {
-                            t.HasCheckConstraint("CK_Variacoes_Preco", "\"PrecoProprio\" IS NULL OR \"PrecoProprio\" > 0");
+                            t.HasCheckConstraint("CK_Variacoes_Preco", "\"Preco\" > 0");
                         });
                 });
 
@@ -1489,10 +1050,6 @@ namespace Cobranca.Infrastructure.Dados.Migrations
                 {
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid");
-
-                    b.Property<string>("AssinaturaClienteUrl")
-                        .HasMaxLength(500)
-                        .HasColumnType("character varying(500)");
 
                     b.Property<DateTime>("AtualizadoEm")
                         .HasColumnType("timestamp with time zone");
@@ -1510,16 +1067,13 @@ namespace Cobranca.Infrastructure.Dados.Migrations
                         .HasPrecision(10, 2)
                         .HasColumnType("numeric(10,2)");
 
-                    b.Property<Guid>("LojaId")
-                        .HasColumnType("uuid");
-
-                    b.Property<string>("Modalidade")
+                    b.Property<string>("Frequencia")
                         .IsRequired()
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
 
-                    b.Property<DateOnly?>("PrevisaoAcerto")
-                        .HasColumnType("date");
+                    b.Property<Guid>("LojaId")
+                        .HasColumnType("uuid");
 
                     b.Property<Guid>("VendedorId")
                         .HasColumnType("uuid");
@@ -1534,133 +1088,12 @@ namespace Cobranca.Infrastructure.Dados.Migrations
 
                     b.HasIndex("LojaId", "ClienteId");
 
-                    b.HasIndex("LojaId", "PrevisaoAcerto")
-                        .HasFilter("\"PrevisaoAcerto\" IS NOT NULL");
-
                     b.HasIndex("LojaId", "VendedorId");
 
                     b.ToTable("Vendas", t =>
                         {
                             t.HasCheckConstraint("CK_Vendas_Entrada", "\"Entrada\" >= 0");
-
-                            t.HasCheckConstraint("CK_Vendas_Modalidade", "(\"Modalidade\" = 'Consignado' AND \"PrevisaoAcerto\" IS NOT NULL AND \"Entrada\" = 0) OR (\"Modalidade\" = 'Crediario' AND \"PrevisaoAcerto\" IS NULL)");
                         });
-                });
-
-            modelBuilder.Entity("Cobranca.Domain.Entidades.Visita", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .HasColumnType("uuid");
-
-                    b.Property<DateTime>("AtualizadoEm")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<Guid>("ClienteId")
-                        .HasColumnType("uuid");
-
-                    b.Property<DateTime>("CriadoEm")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<double?>("Latitude")
-                        .HasColumnType("double precision");
-
-                    b.Property<Guid>("LojaId")
-                        .HasColumnType("uuid");
-
-                    b.Property<double?>("Longitude")
-                        .HasColumnType("double precision");
-
-                    b.Property<string>("Observacao")
-                        .HasMaxLength(500)
-                        .HasColumnType("character varying(500)");
-
-                    b.Property<Guid?>("ParadaRotaId")
-                        .HasColumnType("uuid");
-
-                    b.Property<DateTime>("RealizadaEm")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<string>("Resultado")
-                        .IsRequired()
-                        .HasMaxLength(20)
-                        .HasColumnType("character varying(20)");
-
-                    b.Property<Guid>("VendedorId")
-                        .HasColumnType("uuid");
-
-                    b.Property<uint>("Versao")
-                        .IsConcurrencyToken()
-                        .ValueGeneratedOnAddOrUpdate()
-                        .HasColumnType("xid")
-                        .HasColumnName("xmin");
-
-                    b.Property<DateOnly?>("VoltarEm")
-                        .HasColumnType("date");
-
-                    b.HasKey("Id");
-
-                    b.HasAlternateKey("LojaId", "Id");
-
-                    b.HasIndex("LojaId", "ParadaRotaId");
-
-                    b.HasIndex("LojaId", "VendedorId");
-
-                    b.HasIndex("LojaId", "ClienteId", "RealizadaEm");
-
-                    b.ToTable("Visitas", t =>
-                        {
-                            t.HasCheckConstraint("CK_Visitas_Localizacao", "(\"Latitude\" IS NULL) = (\"Longitude\" IS NULL)");
-
-                            t.HasCheckConstraint("CK_Visitas_Prazo", "\"Resultado\" <> 'PediuPrazo' OR \"VoltarEm\" IS NOT NULL");
-                        });
-                });
-
-            modelBuilder.Entity("Cobranca.Domain.Entidades.Acerto", b =>
-                {
-                    b.HasOne("Cobranca.Domain.Entidades.Loja", null)
-                        .WithMany()
-                        .HasForeignKey("LojaId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("Cobranca.Domain.Entidades.Usuario", null)
-                        .WithMany()
-                        .HasForeignKey("LojaId", "RealizadoPorId")
-                        .HasPrincipalKey("LojaId", "Id")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("Cobranca.Domain.Entidades.Venda", null)
-                        .WithOne("Acerto")
-                        .HasForeignKey("Cobranca.Domain.Entidades.Acerto", "LojaId", "VendaId")
-                        .HasPrincipalKey("Cobranca.Domain.Entidades.Venda", "LojaId", "Id")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("Cobranca.Domain.Entidades.AcertoItem", b =>
-                {
-                    b.HasOne("Cobranca.Domain.Entidades.Loja", null)
-                        .WithMany()
-                        .HasForeignKey("LojaId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("Cobranca.Domain.Entidades.Acerto", null)
-                        .WithMany("Itens")
-                        .HasForeignKey("LojaId", "AcertoId")
-                        .HasPrincipalKey("LojaId", "Id")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.HasOne("Cobranca.Domain.Entidades.ItemVenda", "Item")
-                        .WithMany()
-                        .HasForeignKey("LojaId", "ItemVendaId")
-                        .HasPrincipalKey("LojaId", "Id")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.Navigation("Item");
                 });
 
             modelBuilder.Entity("Cobranca.Domain.Entidades.Assinatura", b =>
@@ -1679,15 +1112,6 @@ namespace Cobranca.Infrastructure.Dados.Migrations
                 });
 
             modelBuilder.Entity("Cobranca.Domain.Entidades.Categoria", b =>
-                {
-                    b.HasOne("Cobranca.Domain.Entidades.Loja", null)
-                        .WithMany()
-                        .HasForeignKey("LojaId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("Cobranca.Domain.Entidades.CategoriaDespesa", b =>
                 {
                     b.HasOne("Cobranca.Domain.Entidades.Loja", null)
                         .WithMany()
@@ -1740,87 +1164,11 @@ namespace Cobranca.Infrastructure.Dados.Migrations
                         .OnDelete(DeleteBehavior.Restrict);
                 });
 
-            modelBuilder.Entity("Cobranca.Domain.Entidades.DescontoParcela", b =>
-                {
-                    b.HasOne("Cobranca.Domain.Entidades.Loja", null)
-                        .WithMany()
-                        .HasForeignKey("LojaId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("Cobranca.Domain.Entidades.Usuario", null)
-                        .WithMany()
-                        .HasForeignKey("LojaId", "ConcedidoPorId")
-                        .HasPrincipalKey("LojaId", "Id")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("Cobranca.Domain.Entidades.Parcela", null)
-                        .WithMany("Descontos")
-                        .HasForeignKey("LojaId", "ParcelaId")
-                        .HasPrincipalKey("LojaId", "Id")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("Cobranca.Domain.Entidades.Despesa", b =>
-                {
-                    b.HasOne("Cobranca.Domain.Entidades.Loja", null)
-                        .WithMany()
-                        .HasForeignKey("LojaId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("Cobranca.Domain.Entidades.CategoriaDespesa", null)
-                        .WithMany()
-                        .HasForeignKey("LojaId", "CategoriaId")
-                        .HasPrincipalKey("LojaId", "Id")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("Cobranca.Domain.Entidades.Usuario", null)
-                        .WithMany()
-                        .HasForeignKey("LojaId", "UsuarioId")
-                        .HasPrincipalKey("LojaId", "Id")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("Cobranca.Domain.Entidades.Fechamento", b =>
-                {
-                    b.HasOne("Cobranca.Domain.Entidades.Loja", null)
-                        .WithMany()
-                        .HasForeignKey("LojaId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("Cobranca.Domain.Entidades.Usuario", null)
-                        .WithMany()
-                        .HasForeignKey("LojaId", "FechadoPorId")
-                        .HasPrincipalKey("LojaId", "Id")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("Cobranca.Domain.Entidades.Usuario", null)
-                        .WithMany()
-                        .HasForeignKey("LojaId", "VendedorId")
-                        .HasPrincipalKey("LojaId", "Id")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-                });
-
             modelBuilder.Entity("Cobranca.Domain.Entidades.ItemVenda", b =>
                 {
                     b.HasOne("Cobranca.Domain.Entidades.Loja", null)
                         .WithMany()
                         .HasForeignKey("LojaId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("Cobranca.Domain.Entidades.Variacao", null)
-                        .WithMany()
-                        .HasForeignKey("LojaId", "VariacaoId")
-                        .HasPrincipalKey("LojaId", "Id")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
@@ -1830,49 +1178,13 @@ namespace Cobranca.Infrastructure.Dados.Migrations
                         .HasPrincipalKey("LojaId", "Id")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
-                });
 
-            modelBuilder.Entity("Cobranca.Domain.Entidades.Lembrete", b =>
-                {
-                    b.HasOne("Cobranca.Domain.Entidades.Loja", null)
+                    b.HasOne("Cobranca.Domain.Entidades.Variacao", null)
                         .WithMany()
-                        .HasForeignKey("LojaId")
+                        .HasForeignKey("LojaId", "ProdutoId", "VariacaoId")
+                        .HasPrincipalKey("LojaId", "ProdutoId", "Id")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
-
-                    b.HasOne("Cobranca.Domain.Entidades.Cliente", null)
-                        .WithMany()
-                        .HasForeignKey("LojaId", "ClienteId")
-                        .HasPrincipalKey("LojaId", "Id")
-                        .OnDelete(DeleteBehavior.Restrict);
-
-                    b.HasOne("Cobranca.Domain.Entidades.Parcela", null)
-                        .WithMany()
-                        .HasForeignKey("LojaId", "ParcelaId")
-                        .HasPrincipalKey("LojaId", "Id")
-                        .OnDelete(DeleteBehavior.Restrict);
-
-                    b.HasOne("Cobranca.Domain.Entidades.Usuario", null)
-                        .WithMany()
-                        .HasForeignKey("LojaId", "UsuarioId")
-                        .HasPrincipalKey("LojaId", "Id")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("Cobranca.Domain.Entidades.LocalEstoque", b =>
-                {
-                    b.HasOne("Cobranca.Domain.Entidades.Loja", null)
-                        .WithMany()
-                        .HasForeignKey("LojaId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("Cobranca.Domain.Entidades.Usuario", null)
-                        .WithMany()
-                        .HasForeignKey("LojaId", "ResponsavelId")
-                        .HasPrincipalKey("LojaId", "Id")
-                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("Cobranca.Domain.Entidades.Mensalidade", b =>
@@ -1892,34 +1204,15 @@ namespace Cobranca.Infrastructure.Dados.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
-                    b.HasOne("Cobranca.Domain.Entidades.Acerto", null)
-                        .WithMany()
-                        .HasForeignKey("LojaId", "AcertoId")
-                        .HasPrincipalKey("LojaId", "Id")
-                        .OnDelete(DeleteBehavior.Restrict);
-
                     b.HasOne("Cobranca.Domain.Entidades.ItemVenda", null)
                         .WithMany()
                         .HasForeignKey("LojaId", "ItemVendaId")
                         .HasPrincipalKey("LojaId", "Id")
                         .OnDelete(DeleteBehavior.Restrict);
 
-                    b.HasOne("Cobranca.Domain.Entidades.LocalEstoque", null)
-                        .WithMany()
-                        .HasForeignKey("LojaId", "LocalId")
-                        .HasPrincipalKey("LojaId", "Id")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
                     b.HasOne("Cobranca.Domain.Entidades.Ocorrencia", null)
                         .WithMany()
                         .HasForeignKey("LojaId", "OcorrenciaId")
-                        .HasPrincipalKey("LojaId", "Id")
-                        .OnDelete(DeleteBehavior.Restrict);
-
-                    b.HasOne("Cobranca.Domain.Entidades.Transferencia", null)
-                        .WithMany()
-                        .HasForeignKey("LojaId", "TransferenciaId")
                         .HasPrincipalKey("LojaId", "Id")
                         .OnDelete(DeleteBehavior.Restrict);
 
@@ -1932,8 +1225,8 @@ namespace Cobranca.Infrastructure.Dados.Migrations
 
                     b.HasOne("Cobranca.Domain.Entidades.Variacao", null)
                         .WithMany()
-                        .HasForeignKey("LojaId", "VariacaoId")
-                        .HasPrincipalKey("LojaId", "Id")
+                        .HasForeignKey("LojaId", "ProdutoId", "VariacaoId")
+                        .HasPrincipalKey("LojaId", "ProdutoId", "Id")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
@@ -1962,8 +1255,8 @@ namespace Cobranca.Infrastructure.Dados.Migrations
 
                     b.HasOne("Cobranca.Domain.Entidades.Variacao", null)
                         .WithMany()
-                        .HasForeignKey("LojaId", "VariacaoNovaId")
-                        .HasPrincipalKey("LojaId", "Id")
+                        .HasForeignKey("LojaId", "ProdutoNovoId", "VariacaoNovaId")
+                        .HasPrincipalKey("LojaId", "ProdutoId", "Id")
                         .OnDelete(DeleteBehavior.Restrict);
                 });
 
@@ -2021,12 +1314,6 @@ namespace Cobranca.Infrastructure.Dados.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
-                    b.HasOne("Cobranca.Domain.Entidades.Usuario", null)
-                        .WithMany()
-                        .HasForeignKey("LojaId", "PerdaRegistradaPorId")
-                        .HasPrincipalKey("LojaId", "Id")
-                        .OnDelete(DeleteBehavior.Restrict);
-
                     b.HasOne("Cobranca.Domain.Entidades.Venda", null)
                         .WithMany("Parcelas")
                         .HasForeignKey("LojaId", "VendaId")
@@ -2073,36 +1360,6 @@ namespace Cobranca.Infrastructure.Dados.Migrations
                         .IsRequired();
                 });
 
-            modelBuilder.Entity("Cobranca.Domain.Entidades.Transferencia", b =>
-                {
-                    b.HasOne("Cobranca.Domain.Entidades.Loja", null)
-                        .WithMany()
-                        .HasForeignKey("LojaId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("Cobranca.Domain.Entidades.LocalEstoque", null)
-                        .WithMany()
-                        .HasForeignKey("LojaId", "DestinoId")
-                        .HasPrincipalKey("LojaId", "Id")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("Cobranca.Domain.Entidades.LocalEstoque", null)
-                        .WithMany()
-                        .HasForeignKey("LojaId", "OrigemId")
-                        .HasPrincipalKey("LojaId", "Id")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("Cobranca.Domain.Entidades.Usuario", null)
-                        .WithMany()
-                        .HasForeignKey("LojaId", "RealizadaPorId")
-                        .HasPrincipalKey("LojaId", "Id")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-                });
-
             modelBuilder.Entity("Cobranca.Domain.Entidades.Usuario", b =>
                 {
                     b.HasOne("Cobranca.Domain.Entidades.Loja", null)
@@ -2120,14 +1377,12 @@ namespace Cobranca.Infrastructure.Dados.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
-                    b.HasOne("Cobranca.Domain.Entidades.Produto", "Produto")
+                    b.HasOne("Cobranca.Domain.Entidades.Produto", null)
                         .WithMany("Variacoes")
                         .HasForeignKey("LojaId", "ProdutoId")
                         .HasPrincipalKey("LojaId", "Id")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
-
-                    b.Navigation("Produto");
                 });
 
             modelBuilder.Entity("Cobranca.Domain.Entidades.Venda", b =>
@@ -2153,40 +1408,6 @@ namespace Cobranca.Infrastructure.Dados.Migrations
                         .IsRequired();
                 });
 
-            modelBuilder.Entity("Cobranca.Domain.Entidades.Visita", b =>
-                {
-                    b.HasOne("Cobranca.Domain.Entidades.Loja", null)
-                        .WithMany()
-                        .HasForeignKey("LojaId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("Cobranca.Domain.Entidades.Cliente", null)
-                        .WithMany()
-                        .HasForeignKey("LojaId", "ClienteId")
-                        .HasPrincipalKey("LojaId", "Id")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("Cobranca.Domain.Entidades.ParadaRota", null)
-                        .WithMany()
-                        .HasForeignKey("LojaId", "ParadaRotaId")
-                        .HasPrincipalKey("LojaId", "Id")
-                        .OnDelete(DeleteBehavior.Restrict);
-
-                    b.HasOne("Cobranca.Domain.Entidades.Usuario", null)
-                        .WithMany()
-                        .HasForeignKey("LojaId", "VendedorId")
-                        .HasPrincipalKey("LojaId", "Id")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("Cobranca.Domain.Entidades.Acerto", b =>
-                {
-                    b.Navigation("Itens");
-                });
-
             modelBuilder.Entity("Cobranca.Domain.Entidades.Assinatura", b =>
                 {
                     b.Navigation("Mensalidades");
@@ -2199,8 +1420,6 @@ namespace Cobranca.Infrastructure.Dados.Migrations
 
             modelBuilder.Entity("Cobranca.Domain.Entidades.Parcela", b =>
                 {
-                    b.Navigation("Descontos");
-
                     b.Navigation("Pagamentos");
                 });
 
@@ -2216,8 +1435,6 @@ namespace Cobranca.Infrastructure.Dados.Migrations
 
             modelBuilder.Entity("Cobranca.Domain.Entidades.Venda", b =>
                 {
-                    b.Navigation("Acerto");
-
                     b.Navigation("Itens");
 
                     b.Navigation("Parcelas");

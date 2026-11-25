@@ -163,6 +163,9 @@ namespace Cobranca.Infrastructure.Dados.Migrations
                     b.Property<DateTime?>("CanceladaEm")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<DateOnly?>("CobrarAPartirDe")
+                        .HasColumnType("date");
+
                     b.Property<int>("DiaVencimento")
                         .HasColumnType("integer");
 
@@ -793,7 +796,8 @@ namespace Cobranca.Infrastructure.Dados.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("Documento")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasFilter("\"Documento\" <> ''");
 
                     b.ToTable("Lojas", t =>
                         {
@@ -1249,6 +1253,40 @@ namespace Cobranca.Infrastructure.Dados.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Cobranca.Domain.Entidades.RedefinicaoSenha", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("CodigoHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character(64)")
+                        .IsFixedLength();
+
+                    b.Property<DateTime>("CriadaEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("ExpiraEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("UsadaEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("UsuarioId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CodigoHash")
+                        .IsUnique();
+
+                    b.HasIndex("UsuarioId");
+
+                    b.ToTable("RedefinicoesSenha");
+                });
+
             modelBuilder.Entity("Cobranca.Domain.Entidades.Rota", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1454,8 +1492,8 @@ namespace Cobranca.Infrastructure.Dados.Migrations
                         .HasColumnType("uuid");
 
                     b.Property<string>("Tamanho")
-                        .HasMaxLength(30)
-                        .HasColumnType("character varying(30)");
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
 
                     b.Property<uint>("Versao")
                         .IsConcurrencyToken()

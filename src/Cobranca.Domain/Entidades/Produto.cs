@@ -84,10 +84,27 @@ public class Produto : EntidadeDaLoja
             $"Já existe a variação {Variacao.Descrever(cor, tamanho)} neste produto.");
     }
 
+    /// <summary>A única variação do produto. Com várias, é preciso dizer qual (cor/tamanho).</summary>
+    public Variacao VariacaoUnica
+    {
+        get
+        {
+            Exigir(_variacoes.Count == 1, "RN-09", $"O produto {Nome} tem variações: escolha a cor ou o tamanho.");
+            return _variacoes[0];
+        }
+    }
+
     public void AlterarPreco(decimal preco)
     {
         ValidarPreco(preco);
         Preco = preco;
+    }
+
+    public void Alterar(string nome, Guid? categoriaId)
+    {
+        Exigir(!string.IsNullOrWhiteSpace(nome), "RN-09", "O nome do produto é obrigatório.");
+        Nome = nome.Trim();
+        CategoriaId = categoriaId;
     }
 
     public void AlterarFoto(string? fotoUrl) => FotoUrl = fotoUrl;

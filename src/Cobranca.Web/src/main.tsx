@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import ReactDOM from 'react-dom/client';
 import { AlertCircle, CheckCircle2, LogOut, RefreshCw, X } from 'lucide-react';
 import './index.css';
+import { registrarServiceWorker } from './services/instalar';
 import { AdminPanel, type LojaNova } from './components/AdminPanel';
 import { LoginScreen } from './components/LoginScreen';
 import { OwnerDashboard } from './components/OwnerDashboard';
@@ -386,6 +387,8 @@ function AvisoFlutuante({ aviso, onFechar }: { aviso: Aviso; onFechar: () => voi
     </div>
   );
 }
+
+registrarServiceWorker();
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>

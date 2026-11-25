@@ -1,5 +1,5 @@
 using System.Security.Claims;
-using Cobranca.Api.Autenticacao;
+using Cobranca.Api.Comum;
 using Microsoft.Net.Http.Headers;
 
 namespace Cobranca.Api.Fotos;
@@ -28,10 +28,10 @@ public static class FotosEndpoints
     private static async Task<IResult> Enviar(string tipo, HttpRequest req, ClaimsPrincipal usuario, IArmazenamentoFotos armazenamento, CancellationToken ct)
     {
         if (!TiposFoto.TryParse(tipo, out var t)) return Results.Problem(detail: "Tipo de foto desconhecido.", statusCode: 404);
-        if (!Guid.TryParse(usuario.FindFirstValue(LoginEndpoints.ClaimLoja), out var lojaId))
+        if (!Guid.TryParse(usuario.FindFirstValue(Claims.Loja), out var lojaId))
             return Results.Problem(detail: "Só quem é de uma loja envia fotos.", statusCode: 403);
         // RN-10: o catálogo é da loja; quem cuida dele é o dono.
-        if (t == TipoFoto.Produtos && usuario.FindFirstValue(LoginEndpoints.ClaimPerfil) != "Dono")
+        if (t == TipoFoto.Produtos && usuario.FindFirstValue(Claims.Perfil) != "Dono")
             return Results.Problem(detail: "Só o dono altera a foto dos produtos.", statusCode: 403);
 
         if (!req.HasFormContentType) return Results.Problem(detail: "Envie a foto no campo \"arquivo\".", statusCode: 400);
@@ -58,7 +58,7 @@ public static class FotosEndpoints
         if (!TiposFoto.Publica(t))
         {
             // Responde 404 (e não 403) para quem não é da loja: não confirma que a foto existe.
-            var minhaLoja = http.User.FindFirstValue(LoginEndpoints.ClaimLoja);
+            var minhaLoja = http.User.FindFirstValue(Claims.Loja);
             if (http.User.Identity?.IsAuthenticated != true) return Results.Unauthorized();
             if (minhaLoja != lojaId.ToString()) return Results.NotFound();
         }

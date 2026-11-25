@@ -3,7 +3,9 @@
 // No modo demonstração (services/demo.ts), as mesmas funções respondem com os dados de exemplo, sem servidor.
 
 import type { AcertoItem, Cliente, FormaPagamento, Loja, Parcela, Produto, Usuario, Venda } from '../types/domain';
-import { cabecalhoLogin, sairDaApi } from './api';
+import { cabecalhoLogin, ErroApi, sairDaApi } from './api';
+
+export { ErroApi };
 import { DEMO_DISPONIVEL, emDemo } from './sessaoDemo';
 
 // A demonstração (demo.ts e os dados de exemplo) é carregada só quando usada, e só em desenvolvimento:
@@ -23,13 +25,6 @@ export interface DadosAdmin {
   hoje: string;
   lojas: Loja[];
   usuarios: Usuario[];
-}
-
-/** Erro que a tela mostra para a pessoa (já vem em português da API). */
-export class ErroApi extends Error {
-  constructor(mensagem: string, readonly status: number) {
-    super(mensagem);
-  }
 }
 
 /** O token venceu ou foi recusado: precisa entrar de novo. */
@@ -53,7 +48,7 @@ async function chamar<T>(metodo: 'GET' | 'POST' | 'PUT', caminho: string, corpo?
   if (r.status === 204) return undefined as T;
   const dados = await r.json().catch(() => null);
   if (!r.ok) {
-    const msg = dados?.detail ?? (r.status >= 500 ? 'O servidor teve um problema. Tente de novo em instantes.' : 'Não foi possível concluir.');
+    const msg = dados?.detail ?? dados?.title?.replace(/^RN-\d+:\s*/, '') ?? (r.status >= 500 ? 'O servidor teve um problema. Tente de novo em instantes.' : 'Não foi possível concluir.');
     throw new ErroApi(msg, r.status);
   }
   return dados as T;

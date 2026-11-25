@@ -25,7 +25,8 @@ internal class LojaConfig : IEntityTypeConfiguration<Loja>
     {
         e.Property(x => x.NomeFantasia).HasMaxLength(200).IsRequired();
         e.Property(x => x.Documento).HasMaxLength(14).IsRequired();
-        e.HasIndex(x => x.Documento).IsUnique();
+        // Lojas migradas do modelo antigo ainda não têm documento ('') e não podem colidir entre si.
+        e.HasIndex(x => x.Documento).IsUnique().HasFilter("\"Documento\" <> ''");
         e.Property(x => x.Telefone).HasMaxLength(30);
         e.Property(x => x.Cidade).HasMaxLength(100).IsRequired();
         e.Property(x => x.UF).HasMaxLength(2).IsFixedLength().IsRequired();
@@ -83,6 +84,21 @@ internal class AdministradorConfig : IEntityTypeConfiguration<Administrador>
         e.Property(x => x.Email).HasMaxLength(254).IsRequired();
         e.HasIndex(x => x.Email).IsUnique();
         e.Property(x => x.SenhaHash).HasMaxLength(200).IsRequired();
+    }
+}
+
+internal class RedefinicaoSenhaConfig : IEntityTypeConfiguration<RedefinicaoSenha>
+{
+    public void Configure(EntityTypeBuilder<RedefinicaoSenha> e)
+    {
+        e.Property(x => x.CodigoHash).HasMaxLength(64).IsFixedLength().IsRequired();
+        e.HasIndex(x => x.CodigoHash).IsUnique();
+        e.HasIndex(x => x.UsuarioId);
+        e.Property(x => x.CriadaEm).HasColumnType("timestamp with time zone");
+        e.Property(x => x.ExpiraEm).HasColumnType("timestamp with time zone");
+        e.Property(x => x.UsadaEm).HasColumnType("timestamp with time zone");
+        // Sem chave estrangeira para Usuarios: a tabela de usuários tem filtro por loja, e o pedido é lido antes do login.
+        // Apagar um usuário não acontece (RN-07: só desativa).
     }
 }
 
@@ -160,6 +176,7 @@ internal class ProdutoConfig : IEntityTypeConfiguration<Produto>
             .OnDelete(DeleteBehavior.Restrict);
         e.Navigation(x => x.Variacoes).UsePropertyAccessMode(PropertyAccessMode.Field);
         e.Ignore(x => x.Padrao);
+        e.Ignore(x => x.VariacaoUnica);
         e.ToTable(t => t.HasCheckConstraint("CK_Produtos_Preco", "\"Preco\" > 0")); // RN-09
     }
 }
@@ -171,7 +188,7 @@ internal class VariacaoConfig : IEntityTypeConfiguration<Variacao>
     {
         e.ToTable("Variacoes");
         e.Property(x => x.Cor).HasMaxLength(60);
-        e.Property(x => x.Tamanho).HasMaxLength(30);
+        e.Property(x => x.Tamanho).HasMaxLength(60); // cabe "Casal · 220V" (a voltagem antiga entra no tamanho)
         e.Property(x => x.Codigo).HasMaxLength(60);
         e.Property(x => x.FotoUrl).HasMaxLength(500);
         // Uma cor/tamanho por produto; NULLS NOT DISTINCT faz valer também para a variação padrão (sem cor nem tamanho).

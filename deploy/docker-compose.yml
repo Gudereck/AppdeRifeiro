@@ -1,0 +1,69 @@
+# Produção na VPS. Rodar a partir desta pasta: docker compose up -d --build
+# Os segredos vêm de deploy/.env (o instalar.sh cria um com senhas aleatórias).
+name: cobranca
+
+services:
+  postgres:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: cobranca
+      POSTGRES_USER: cobranca
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD no deploy/.env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cobranca -d cobranca"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    # Sem "ports": o banco não fica exposto na internet, só a API o enxerga.
+
+  api:
+    build:
+      context: ..
+      dockerfile: src/Cobranca.Api/Dockerfile
+    restart: unless-stopped
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ConnectionStrings__Cobranca: Host=postgres;Port=5432;Database=cobranca;Username=cobranca;Password=${POSTGRES_PASSWORD}
+      Jwt__Chave: ${JWT_CHAVE:?defina JWT_CHAVE no deploy/.env}
+      Banco__MigrarAoIniciar: "true"
+      Arquivos__Pasta: /app/arquivos
+      # Fotos das telas (recibo, ocorrência, despesa, assinatura): no mesmo volume, para entrar no backup.
+      FOTOS_PASTA: /app/arquivos/fotos
+      # Endereço público (vai nos links de "esqueci a senha") e servidor de e-mail. Vazio: e-mail desligado.
+      Site__Endereco: ${SITE_ENDERECO:-}
+      Email__Servidor: ${EMAIL_SERVIDOR:-}
+      Email__Porta: ${EMAIL_PORTA:-587}
+      Email__Usuario: ${EMAIL_USUARIO:-}
+      Email__Senha: ${EMAIL_SENHA:-}
+      Email__Remetente: ${EMAIL_REMETENTE:-}
+    volumes:
+      - arquivos:/app/arquivos   # fotos dos produtos e das telas
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  web:
+    build:
+      context: ..
+      dockerfile: src/Cobranca.Web/Dockerfile
+    restart: unless-stopped
+    environment:
+      ENDERECO_SITE: ${ENDERECO_SITE:-:80}
+      SITE_PRINCIPAL: ${SITE_PRINCIPAL:-http://site-principal.invalid}
+    ports:
+      - "${PORTA_HTTP:-80}:80"
+      - "${PORTA_HTTPS:-443}:443"
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - api
+
+volumes:
+  pgdata:
+  arquivos:
+  caddy_data:
+  caddy_config:

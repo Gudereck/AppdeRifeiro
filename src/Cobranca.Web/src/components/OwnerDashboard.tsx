@@ -23,6 +23,7 @@ import {
   Wallet,
   Wrench,
 } from 'lucide-react';
+import { InstalarApp } from './InstalarApp';
 import { Cliente, Loja, Parcela, Produto, StatusAssinatura, Usuario, Venda } from '../types/domain';
 import {
   aguardandoAcerto,
@@ -245,6 +246,7 @@ export const OwnerDashboard: React.FC<OwnerDashboardProps> = ({
                 <span className="sm:hidden">Rua</span>
               </button>
             )}
+            <InstalarApp jeito="topo" />
             <BotaoSair nome={usuarioNome} onSair={onSair} />
           </div>
         </div>

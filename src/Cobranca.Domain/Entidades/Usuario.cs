@@ -50,6 +50,22 @@ public class Usuario : EntidadeDaLoja
         PartidaEndereco = descricao;
     }
 
+    /// <summary>Corrigir nome ou e-mail (o e-mail é o login; quem chama confere que ele não está em uso).</summary>
+    public void AlterarIdentificacao(string nome, string email)
+    {
+        Exigir(!string.IsNullOrWhiteSpace(nome), "RN-06", "O nome é obrigatório.");
+        Exigir(email.Contains('@'), "RN-06", "Informe um e-mail válido.");
+        Nome = nome.Trim();
+        Email = email.Trim().ToLowerInvariant();
+    }
+
+    /// <summary>RN-06: recebe o hash da senha nova, nunca a senha.</summary>
+    public void AlterarSenha(string senhaHash)
+    {
+        Exigir(!string.IsNullOrWhiteSpace(senhaHash), "RN-06", "A senha é obrigatória.");
+        SenhaHash = senhaHash;
+    }
+
     public void Desativar() => Ativo = false;
     public void Reativar() => Ativo = true;
 }

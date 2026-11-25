@@ -1,4 +1,4 @@
-using Cobranca.Api.Autenticacao;
+using Cobranca.Api.Comum;
 using Cobranca.Domain;
 using Cobranca.Domain.Comum;
 using Cobranca.Domain.Entidades;
@@ -12,12 +12,12 @@ namespace Cobranca.Api.Telas;
 /// O admin não tem loja no token, então estas rotas leem as tabelas da plataforma
 /// e, quando precisam de dados das lojas, ignoram o filtro por loja de propósito.
 /// </summary>
-public static class AdminEndpoints
+public static class TelasAdminEndpoints
 {
     public static void Map(IEndpointRouteBuilder app)
     {
         var admin = app.MapGroup("/telas/admin").WithTags("Administrador")
-            .RequireAuthorization(p => p.RequireClaim(LoginEndpoints.ClaimPerfil, ConfiguracaoLogin.PerfilAdmin));
+            .RequireAuthorization(Politicas.Admin);
         admin.AddEndpointFilter(TelasEndpoints.TraduzirRegras);
 
         admin.MapGet("/dados", Dados);
@@ -70,8 +70,8 @@ public static class AdminEndpoints
         }
 
         var hoje = Leitura.Hoje();
-        // Sem CNPJ no formulário ainda: guarda um identificador provisório único.
-        var loja = new Loja(r.Nome, Guid.NewGuid().ToString("N")[..14], cidade, uf, DateTime.UtcNow);
+        // O formulário desta tela ainda não pede CPF/CNPJ: fica vazio (a regra aceita) até ser preenchido.
+        var loja = new Loja(r.Nome, "", cidade, uf, DateTime.UtcNow);
         db.Lojas.Add(loja);
         db.Assinaturas.Add(new Assinatura(loja.Id, plano.Id, hoje, Math.Max(0, r.DiasDeTeste), Math.Min(28, Math.Max(1, hoje.Day))));
 
@@ -120,8 +120,8 @@ public static class AdminEndpoints
                 a.Cancelar(DateTime.UtcNow);
                 break;
             case nameof(SituacaoAssinatura.Ativa) when a.CanceladaEm.HasValue:
-                var hoje = Leitura.Hoje();
-                db.Assinaturas.Add(new Assinatura(id, plano.Id, hoje, 0, a.DiaVencimento));
+                // Volta a valer; os meses em que ficou cancelada não são cobrados.
+                a.Reativar(Leitura.Hoje());
                 break;
             default:
                 throw new RegraDeNegocioException("RN-03",

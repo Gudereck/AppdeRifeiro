@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using Microsoft.EntityFrameworkCore.Migrations;
 
 #nullable disable
@@ -6,23 +6,87 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace Cobranca.Infrastructure.Dados.Migrations
 {
     /// <inheritdoc />
-    public partial class ConsignadoEstoquePorLocalEOperacao : Migration
+    public partial class IntegraVendasConsignadoEstoque : Migration
     {
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
+            migrationBuilder.DropForeignKey(
+                name: "FK_ItensVenda_Variacoes_LojaId_ProdutoId_VariacaoId",
+                table: "ItensVenda");
+
+            migrationBuilder.DropForeignKey(
+                name: "FK_MovimentosEstoque_Variacoes_LojaId_ProdutoId_VariacaoId",
+                table: "MovimentosEstoque");
+
+            migrationBuilder.DropForeignKey(
+                name: "FK_Ocorrencias_Variacoes_LojaId_ProdutoNovoId_VariacaoNovaId",
+                table: "Ocorrencias");
+
+            migrationBuilder.DropUniqueConstraint(
+                name: "AK_Variacoes_LojaId_ProdutoId_Id",
+                table: "Variacoes");
+
+            migrationBuilder.DropIndex(
+                name: "IX_Variacoes_ProdutoId_Cor_Tamanho_Voltagem",
+                table: "Variacoes");
+
+            migrationBuilder.DropCheckConstraint(
+                name: "CK_Variacoes_Preco",
+                table: "Variacoes");
+
+            migrationBuilder.DropIndex(
+                name: "IX_Ocorrencias_LojaId_ProdutoNovoId_VariacaoNovaId",
+                table: "Ocorrencias");
+
+            migrationBuilder.DropCheckConstraint(
+                name: "CK_Ocorrencias_ProdutoEVariacao",
+                table: "Ocorrencias");
+
+            migrationBuilder.DropCheckConstraint(
+                name: "CK_Ocorrencias_ProdutoNovo",
+                table: "Ocorrencias");
+
             migrationBuilder.DropIndex(
                 name: "IX_MovimentosEstoque_LojaId_ProdutoId_Local",
                 table: "MovimentosEstoque");
 
-            migrationBuilder.DropColumn(
-                name: "Local",
+            migrationBuilder.DropIndex(
+                name: "IX_MovimentosEstoque_LojaId_VariacaoId_Local",
                 table: "MovimentosEstoque");
 
-            migrationBuilder.RenameColumn(
+            migrationBuilder.DropIndex(
+                name: "IX_ItensVenda_LojaId_ProdutoId_VariacaoId",
+                table: "ItensVenda");
+
+
+            migrationBuilder.DropColumn(
+                name: "ProdutoNovoId",
+                table: "Ocorrencias");
+
+
+            migrationBuilder.DropColumn(
+                name: "ProdutoId",
+                table: "ItensVenda");
+
+            // A frequência fica nas datas das parcelas; a modalidade é nova (toda venda antiga é crediário).
+            migrationBuilder.DropColumn(
                 name: "Frequencia",
+                table: "Vendas");
+
+            migrationBuilder.AddColumn<string>(
+                name: "Modalidade",
                 table: "Vendas",
-                newName: "Modalidade");
+                type: "character varying(20)",
+                maxLength: 20,
+                nullable: false,
+                defaultValue: "Crediario");
+
+            migrationBuilder.AddColumn<Guid>(
+                name: "LocalId",
+                table: "MovimentosEstoque",
+                type: "uuid",
+                nullable: true);
 
             migrationBuilder.AddColumn<string>(
                 name: "AssinaturaClienteUrl",
@@ -37,12 +101,84 @@ namespace Cobranca.Infrastructure.Dados.Migrations
                 type: "date",
                 nullable: true);
 
+            migrationBuilder.AlterColumn<string>(
+                name: "Tamanho",
+                table: "Variacoes",
+                type: "character varying(60)",
+                maxLength: 60,
+                nullable: true,
+                oldClrType: typeof(string),
+                oldType: "character varying(40)",
+                oldMaxLength: 40,
+                oldDefaultValue: "");
+
+            migrationBuilder.AlterColumn<string>(
+                name: "Cor",
+                table: "Variacoes",
+                type: "character varying(60)",
+                maxLength: 60,
+                nullable: true,
+                oldClrType: typeof(string),
+                oldType: "character varying(40)",
+                oldMaxLength: 40,
+                oldDefaultValue: "");
+
+            migrationBuilder.AddColumn<string>(
+                name: "Codigo",
+                table: "Variacoes",
+                type: "character varying(60)",
+                maxLength: 60,
+                nullable: true);
+
+            migrationBuilder.AddColumn<string>(
+                name: "FotoUrl",
+                table: "Variacoes",
+                type: "character varying(500)",
+                maxLength: 500,
+                nullable: true);
+
+            migrationBuilder.AddColumn<decimal>(
+                name: "PrecoProprio",
+                table: "Variacoes",
+                type: "numeric(10,2)",
+                precision: 10,
+                scale: 2,
+                nullable: true);
+
             migrationBuilder.AddColumn<string>(
                 name: "ChavePix",
                 table: "Usuarios",
                 type: "character varying(100)",
                 maxLength: 100,
                 nullable: true);
+
+            migrationBuilder.AddColumn<decimal>(
+                name: "Preco",
+                table: "Produtos",
+                type: "numeric(10,2)",
+                precision: 10,
+                scale: 2,
+                nullable: false,
+                defaultValue: 0m);
+
+            // Preço base do produto = o menor preço das variações; a variação que custa diferente guarda o preço próprio.
+            // Cor/tamanho vazios viram nulos (padrão), e a voltagem passa a fazer parte do tamanho ("Casal · 220V").
+            migrationBuilder.Sql("""
+                UPDATE "Produtos" p SET "Preco" = COALESCE((SELECT MIN(v."Preco") FROM "Variacoes" v WHERE v."ProdutoId" = p."Id"), 0.01);
+                UPDATE "Variacoes" v SET "PrecoProprio" = CASE WHEN v."Preco" <> p."Preco" THEN v."Preco" END
+                    FROM "Produtos" p WHERE p."Id" = v."ProdutoId";
+                UPDATE "Variacoes" SET
+                    "Cor" = NULLIF(btrim("Cor"), ''),
+                    "Tamanho" = NULLIF(concat_ws(' · ', NULLIF(btrim("Tamanho"), ''), NULLIF(btrim("Voltagem"), '')), '');
+                """);
+
+            migrationBuilder.DropColumn(
+                name: "Preco",
+                table: "Variacoes");
+
+            migrationBuilder.DropColumn(
+                name: "Voltagem",
+                table: "Variacoes");
 
             migrationBuilder.AddColumn<DateTime>(
                 name: "PerdaRegistradaEm",
@@ -62,20 +198,13 @@ namespace Cobranca.Infrastructure.Dados.Migrations
                 type: "character varying(20)",
                 maxLength: 20,
                 nullable: false,
-                defaultValue: "");
+                defaultValue: "Dinheiro");
 
             migrationBuilder.AddColumn<Guid>(
                 name: "AcertoId",
                 table: "MovimentosEstoque",
                 type: "uuid",
                 nullable: true);
-
-            migrationBuilder.AddColumn<Guid>(
-                name: "LocalId",
-                table: "MovimentosEstoque",
-                type: "uuid",
-                nullable: false,
-                defaultValue: new Guid("00000000-0000-0000-0000-000000000000"));
 
             migrationBuilder.AddColumn<Guid>(
                 name: "TransferenciaId",
@@ -320,6 +449,46 @@ namespace Cobranca.Infrastructure.Dados.Migrations
                         onDelete: ReferentialAction.Restrict);
                 });
 
+            migrationBuilder.Sql("""
+                INSERT INTO "LocaisEstoque" ("Id", "LojaId", "Nome", "Tipo", "ResponsavelId", "CriadoEm", "AtualizadoEm", "Ativo")
+                SELECT gen_random_uuid(), l."Id", 'Depósito', 'Deposito', NULL, now(), now(), true FROM "Lojas" l;
+                INSERT INTO "LocaisEstoque" ("Id", "LojaId", "Nome", "Tipo", "ResponsavelId", "CriadoEm", "AtualizadoEm", "Ativo")
+                SELECT gen_random_uuid(), l."Id", 'Avariados', 'Avariados', NULL, now(), now(), true FROM "Lojas" l;
+                INSERT INTO "LocaisEstoque" ("Id", "LojaId", "Nome", "Tipo", "ResponsavelId", "CriadoEm", "AtualizadoEm", "Ativo")
+                SELECT gen_random_uuid(), u."LojaId", 'Estoque de ' || u."Nome", 'Vendedor', u."Id", now(), now(), true
+                FROM "Usuarios" u WHERE u."Perfil" = 'Vendedor';
+                UPDATE "MovimentosEstoque" m SET "LocalId" = le."Id"
+                    FROM "LocaisEstoque" le
+                    WHERE le."LojaId" = m."LojaId"
+                      AND le."Tipo" = CASE m."Local" WHEN 'Avariado' THEN 'Avariados' ELSE 'Deposito' END;
+                """);
+
+            migrationBuilder.AlterColumn<Guid>(
+                name: "LocalId",
+                table: "MovimentosEstoque",
+                type: "uuid",
+                nullable: false,
+                oldClrType: typeof(Guid),
+                oldType: "uuid",
+                oldNullable: true);
+
+            migrationBuilder.DropColumn(
+                name: "Local",
+                table: "MovimentosEstoque");
+
+            migrationBuilder.DropIndex(
+                name: "IX_MovimentosEstoque_LojaId_ProdutoId_VariacaoId",
+                table: "MovimentosEstoque");
+
+            migrationBuilder.DropColumn(
+                name: "ProdutoId",
+                table: "MovimentosEstoque");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_MovimentosEstoque_LojaId_LocalId_VariacaoId",
+                table: "MovimentosEstoque",
+                columns: new[] { "LojaId", "LocalId", "VariacaoId" });
+
             migrationBuilder.CreateTable(
                 name: "Visitas",
                 columns: table => new
@@ -509,6 +678,35 @@ namespace Cobranca.Infrastructure.Dados.Migrations
                 sql: "(\"Modalidade\" = 'Consignado' AND \"PrevisaoAcerto\" IS NOT NULL AND \"Entrada\" = 0) OR (\"Modalidade\" = 'Crediario' AND \"PrevisaoAcerto\" IS NULL)");
 
             migrationBuilder.CreateIndex(
+                name: "IX_Variacoes_LojaId_Codigo",
+                table: "Variacoes",
+                columns: new[] { "LojaId", "Codigo" },
+                unique: true,
+                filter: "\"Codigo\" IS NOT NULL");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_Variacoes_LojaId_ProdutoId",
+                table: "Variacoes",
+                columns: new[] { "LojaId", "ProdutoId" });
+
+            migrationBuilder.CreateIndex(
+                name: "IX_Variacoes_ProdutoId_Cor_Tamanho",
+                table: "Variacoes",
+                columns: new[] { "ProdutoId", "Cor", "Tamanho" },
+                unique: true)
+                .Annotation("Npgsql:NullsDistinct", false);
+
+            migrationBuilder.AddCheckConstraint(
+                name: "CK_Variacoes_Preco",
+                table: "Variacoes",
+                sql: "\"PrecoProprio\" IS NULL OR \"PrecoProprio\" > 0");
+
+            migrationBuilder.AddCheckConstraint(
+                name: "CK_Produtos_Preco",
+                table: "Produtos",
+                sql: "\"Preco\" > 0");
+
+            migrationBuilder.CreateIndex(
                 name: "IX_Parcelas_LojaId_PerdaRegistradaPorId",
                 table: "Parcelas",
                 columns: new[] { "LojaId", "PerdaRegistradaPorId" });
@@ -519,29 +717,39 @@ namespace Cobranca.Infrastructure.Dados.Migrations
                 sql: "(\"PerdaRegistradaEm\" IS NULL) = (\"PerdaRegistradaPorId\" IS NULL)");
 
             migrationBuilder.CreateIndex(
+                name: "IX_Ocorrencias_LojaId_VariacaoNovaId",
+                table: "Ocorrencias",
+                columns: new[] { "LojaId", "VariacaoNovaId" });
+
+            migrationBuilder.AddCheckConstraint(
+                name: "CK_Ocorrencias_VariacaoNova",
+                table: "Ocorrencias",
+                sql: "(\"VariacaoNovaId\" IS NOT NULL) = (\"Tipo\" = 'TrocaOutroProduto')");
+
+            migrationBuilder.CreateIndex(
                 name: "IX_MovimentosEstoque_LojaId_AcertoId",
                 table: "MovimentosEstoque",
                 columns: new[] { "LojaId", "AcertoId" });
-
-            migrationBuilder.CreateIndex(
-                name: "IX_MovimentosEstoque_LojaId_LocalId_ProdutoId",
-                table: "MovimentosEstoque",
-                columns: new[] { "LojaId", "LocalId", "ProdutoId" });
-
-            migrationBuilder.CreateIndex(
-                name: "IX_MovimentosEstoque_LojaId_ProdutoId",
-                table: "MovimentosEstoque",
-                columns: new[] { "LojaId", "ProdutoId" });
 
             migrationBuilder.CreateIndex(
                 name: "IX_MovimentosEstoque_LojaId_TransferenciaId",
                 table: "MovimentosEstoque",
                 columns: new[] { "LojaId", "TransferenciaId" });
 
+            migrationBuilder.CreateIndex(
+                name: "IX_MovimentosEstoque_LojaId_VariacaoId",
+                table: "MovimentosEstoque",
+                columns: new[] { "LojaId", "VariacaoId" });
+
             migrationBuilder.AddCheckConstraint(
                 name: "CK_MovimentosEstoque_UmaOrigem",
                 table: "MovimentosEstoque",
                 sql: "num_nonnulls(\"ItemVendaId\", \"AcertoId\", \"OcorrenciaId\", \"TransferenciaId\") <= 1");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_ItensVenda_LojaId_VariacaoId",
+                table: "ItensVenda",
+                columns: new[] { "LojaId", "VariacaoId" });
 
             migrationBuilder.CreateIndex(
                 name: "IX_Clientes_LojaId_Cpf",
@@ -684,6 +892,14 @@ namespace Cobranca.Infrastructure.Dados.Migrations
                 columns: new[] { "LojaId", "VendedorId" });
 
             migrationBuilder.AddForeignKey(
+                name: "FK_ItensVenda_Variacoes_LojaId_VariacaoId",
+                table: "ItensVenda",
+                columns: new[] { "LojaId", "VariacaoId" },
+                principalTable: "Variacoes",
+                principalColumns: new[] { "LojaId", "Id" },
+                onDelete: ReferentialAction.Restrict);
+
+            migrationBuilder.AddForeignKey(
                 name: "FK_MovimentosEstoque_Acertos_LojaId_AcertoId",
                 table: "MovimentosEstoque",
                 columns: new[] { "LojaId", "AcertoId" },
@@ -708,6 +924,22 @@ namespace Cobranca.Infrastructure.Dados.Migrations
                 onDelete: ReferentialAction.Restrict);
 
             migrationBuilder.AddForeignKey(
+                name: "FK_MovimentosEstoque_Variacoes_LojaId_VariacaoId",
+                table: "MovimentosEstoque",
+                columns: new[] { "LojaId", "VariacaoId" },
+                principalTable: "Variacoes",
+                principalColumns: new[] { "LojaId", "Id" },
+                onDelete: ReferentialAction.Restrict);
+
+            migrationBuilder.AddForeignKey(
+                name: "FK_Ocorrencias_Variacoes_LojaId_VariacaoNovaId",
+                table: "Ocorrencias",
+                columns: new[] { "LojaId", "VariacaoNovaId" },
+                principalTable: "Variacoes",
+                principalColumns: new[] { "LojaId", "Id" },
+                onDelete: ReferentialAction.Restrict);
+
+            migrationBuilder.AddForeignKey(
                 name: "FK_Parcelas_Usuarios_LojaId_PerdaRegistradaPorId",
                 table: "Parcelas",
                 columns: new[] { "LojaId", "PerdaRegistradaPorId" },
@@ -719,153 +951,9 @@ namespace Cobranca.Infrastructure.Dados.Migrations
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
-            migrationBuilder.DropForeignKey(
-                name: "FK_MovimentosEstoque_Acertos_LojaId_AcertoId",
-                table: "MovimentosEstoque");
-
-            migrationBuilder.DropForeignKey(
-                name: "FK_MovimentosEstoque_LocaisEstoque_LojaId_LocalId",
-                table: "MovimentosEstoque");
-
-            migrationBuilder.DropForeignKey(
-                name: "FK_MovimentosEstoque_Transferencias_LojaId_TransferenciaId",
-                table: "MovimentosEstoque");
-
-            migrationBuilder.DropForeignKey(
-                name: "FK_Parcelas_Usuarios_LojaId_PerdaRegistradaPorId",
-                table: "Parcelas");
-
-            migrationBuilder.DropTable(
-                name: "AcertosItens");
-
-            migrationBuilder.DropTable(
-                name: "DescontosParcela");
-
-            migrationBuilder.DropTable(
-                name: "Despesas");
-
-            migrationBuilder.DropTable(
-                name: "Fechamentos");
-
-            migrationBuilder.DropTable(
-                name: "Lembretes");
-
-            migrationBuilder.DropTable(
-                name: "Transferencias");
-
-            migrationBuilder.DropTable(
-                name: "Visitas");
-
-            migrationBuilder.DropTable(
-                name: "Acertos");
-
-            migrationBuilder.DropTable(
-                name: "CategoriasDespesa");
-
-            migrationBuilder.DropTable(
-                name: "LocaisEstoque");
-
-            migrationBuilder.DropIndex(
-                name: "IX_Vendas_LojaId_PrevisaoAcerto",
-                table: "Vendas");
-
-            migrationBuilder.DropCheckConstraint(
-                name: "CK_Vendas_Modalidade",
-                table: "Vendas");
-
-            migrationBuilder.DropIndex(
-                name: "IX_Parcelas_LojaId_PerdaRegistradaPorId",
-                table: "Parcelas");
-
-            migrationBuilder.DropCheckConstraint(
-                name: "CK_Parcelas_Perda",
-                table: "Parcelas");
-
-            migrationBuilder.DropIndex(
-                name: "IX_MovimentosEstoque_LojaId_AcertoId",
-                table: "MovimentosEstoque");
-
-            migrationBuilder.DropIndex(
-                name: "IX_MovimentosEstoque_LojaId_LocalId_ProdutoId",
-                table: "MovimentosEstoque");
-
-            migrationBuilder.DropIndex(
-                name: "IX_MovimentosEstoque_LojaId_ProdutoId",
-                table: "MovimentosEstoque");
-
-            migrationBuilder.DropIndex(
-                name: "IX_MovimentosEstoque_LojaId_TransferenciaId",
-                table: "MovimentosEstoque");
-
-            migrationBuilder.DropCheckConstraint(
-                name: "CK_MovimentosEstoque_UmaOrigem",
-                table: "MovimentosEstoque");
-
-            migrationBuilder.DropIndex(
-                name: "IX_Clientes_LojaId_Cpf",
-                table: "Clientes");
-
-            migrationBuilder.DropColumn(
-                name: "AssinaturaClienteUrl",
-                table: "Vendas");
-
-            migrationBuilder.DropColumn(
-                name: "PrevisaoAcerto",
-                table: "Vendas");
-
-            migrationBuilder.DropColumn(
-                name: "ChavePix",
-                table: "Usuarios");
-
-            migrationBuilder.DropColumn(
-                name: "PerdaRegistradaEm",
-                table: "Parcelas");
-
-            migrationBuilder.DropColumn(
-                name: "PerdaRegistradaPorId",
-                table: "Parcelas");
-
-            migrationBuilder.DropColumn(
-                name: "Forma",
-                table: "Pagamentos");
-
-            migrationBuilder.DropColumn(
-                name: "AcertoId",
-                table: "MovimentosEstoque");
-
-            migrationBuilder.DropColumn(
-                name: "LocalId",
-                table: "MovimentosEstoque");
-
-            migrationBuilder.DropColumn(
-                name: "TransferenciaId",
-                table: "MovimentosEstoque");
-
-            migrationBuilder.DropColumn(
-                name: "ChavePix",
-                table: "Lojas");
-
-            migrationBuilder.DropColumn(
-                name: "Cpf",
-                table: "Clientes");
-
-            migrationBuilder.RenameColumn(
-                name: "Modalidade",
-                table: "Vendas",
-                newName: "Frequencia");
-
-            migrationBuilder.AddColumn<string>(
-                name: "Local",
-                table: "MovimentosEstoque",
-                type: "character varying(20)",
-                maxLength: 20,
-                nullable: false,
-                defaultValue: "");
-
-            migrationBuilder.CreateIndex(
-                name: "IX_MovimentosEstoque_LojaId_ProdutoId_Local",
-                table: "MovimentosEstoque",
-                columns: new[] { "LojaId", "ProdutoId", "Local" });
+            throw new NotSupportedException(
+                "Esta migration converte dados (locais de estoque, preços e variações) e não tem volta automática. " +
+                "Para voltar, restaure o backup feito antes de atualizar (ver docs/deploy.md).");
         }
     }
 }

@@ -33,6 +33,7 @@ import { descreverVariacao, nomeDoItem, temOpcoes, variacoesAtivas } from '../se
 import { cobrancasDoDia, CobrancaDoCliente, linkGoogleMaps, montarRota } from '../services/rota';
 import { dataPorExtenso, plural, quandoRelativo } from '../services/datas';
 import { MapaRota } from './MapaRota';
+import { InstalarApp } from './InstalarApp';
 import { Avatar, ClienteNovo, NovaVenda, PedidoVenda } from './NovaVenda';
 import { DadosAcerto, TelaAcerto } from './TelaAcerto';
 
@@ -121,6 +122,7 @@ export const VendedorApp: React.FC<VendedorAppProps> = ({
           <div className="flex items-center justify-between gap-3">
             <Marca nomeLoja={loja.nome} />
             <div className="flex items-center gap-2">
+              <InstalarApp jeito="topo" />
               {onVoltarGestao && (
                 <button
                   type="button"

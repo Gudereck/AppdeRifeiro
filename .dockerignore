@@ -1,0 +1,9 @@
+**/bin/
+**/obj/
+**/node_modules/
+**/dist/
+.git/
+.env
+deploy/.env
+deploy/backups/
+tests/

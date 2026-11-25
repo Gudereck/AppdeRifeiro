@@ -16,6 +16,7 @@ public class CobrancaDbContext(DbContextOptions<CobrancaDbContext> options, ILoj
     public DbSet<Assinatura> Assinaturas => Set<Assinatura>();
     public DbSet<Mensalidade> Mensalidades => Set<Mensalidade>();
     public DbSet<Administrador> Administradores => Set<Administrador>();
+    public DbSet<RedefinicaoSenha> RedefinicoesSenha => Set<RedefinicaoSenha>();
 
     // Dados de cada loja (filtrados pela loja do usuário logado)
     public DbSet<Usuario> Usuarios => Set<Usuario>();

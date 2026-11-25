@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { AlertCircle, Eye, EyeOff, Loader2, LogIn, MapPinned } from 'lucide-react';
 import { Loja, Usuario } from '../types/domain';
+import { InstalarApp } from './InstalarApp';
 
 interface LoginScreenProps {
   usuarios: Usuario[];
@@ -116,6 +117,8 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ usuarios, lojas, onEnt
               {entrando ? <Loader2 className="h-4 w-4 animate-spin" /> : <LogIn className="h-4 w-4" />} {entrando ? 'Entrando…' : 'Entrar'}
             </button>
           </form>
+
+          <InstalarApp jeito="login" />
 
           {contasDemo.length > 0 && (
             <div className="card mt-8 p-4">

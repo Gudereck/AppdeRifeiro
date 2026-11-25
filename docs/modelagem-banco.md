@@ -51,9 +51,10 @@ Toda tabela de loja tem `Id uuid` (pode ser gerado no celular, RN-40), `LojaId`,
 |---|---|---|
 | `Planos` | Nome, ValorMensal, Ativo | ValorMensal ≥ 0 |
 | `Lojas` | NomeFantasia, Documento, Telefone, Cidade, UF, CriadaEm, MultaEJurosAtivos, PercentualMulta, PercentualJurosMensal, MinutosPorVisita, ChavePix | Documento único; multa 0–2% (RN-30) |
-| `Assinaturas` | LojaId, PlanoId, Inicio, FimTeste, DiaVencimento, CanceladaEm | Uma aberta por loja; dia 1–28 |
-| `Mensalidades` | AssinaturaId, Competencia, Vencimento, Valor, PagaEm | Única por (AssinaturaId, Competencia) |
+| `Assinaturas` | LojaId, PlanoId, Inicio, FimTeste, DiaVencimento, CanceladaEm, CobrarAPartirDe | Uma aberta por loja; dia 1–28. CobrarAPartirDe: depois de reativar, os meses cancelados não são cobrados |
+| `Mensalidades` | AssinaturaId, Competencia, Vencimento, Valor, PagaEm | Única por (AssinaturaId, Competencia). Geradas todo dia pela API (`GeradorDeMensalidades`) |
 | `Administradores` | Nome, Email, SenhaHash, Ativo | Email único |
+| `RedefinicoesSenha` | UsuarioId, CodigoHash, CriadaEm, ExpiraEm, UsadaEm | "Esqueci a senha": o banco guarda só o hash do código do link; vale 1 hora e uma vez |
 
 Situação da loja (RN-03): **Cancelada** se tem `CanceladaEm`; **EmTeste** até `FimTeste`; **Atrasada** se há mensalidade vencida sem `PagaEm`; senão **Ativa**.
 
@@ -163,6 +164,18 @@ erDiagram
     Usuarios ||--o{ Lembretes : ""
     Usuarios ||--o{ Fechamentos : "vendedor"
 ```
+
+## Migrations e o banco de produção
+
+A cadeia de migrations é a que já rodou na VPS: `Inicial`, `ModelagemNormalizada`, `ContaEMensalidades`, `VariacoesDeProduto`.
+Em cima dela, `IntegraVendasConsignadoEstoque` traz o modelo deste documento sem perder dados:
+
+- o estoque "disponível" de cada loja vai para um local **Depósito**, e o "avariado" para **Avariados**; cada vendedor ganha o seu local (vazio: o dono transfere para ele);
+- o preço sai da variação e vai para o produto (o menor preço entre as variações); a variação que custava diferente guarda o `PrecoProprio`;
+- cor e tamanho vazios viram nulos (a variação padrão), e a voltagem passa a fazer parte do tamanho ("Casal · 220V");
+- toda venda antiga vira **crediário** e todo pagamento antigo, **dinheiro**; a frequência das parcelas continua nas datas delas.
+
+Ela não tem volta automática (`Down` recusa): para desfazer, restaure o backup feito antes de atualizar (`deploy/backup.sh`, que o `deploy/atualizar.sh` já roda).
 
 ## Ainda não modelado
 - Perfis de permissão configuráveis, tela por tela (hoje são fixos: Dono e Vendedor).

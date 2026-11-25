@@ -484,6 +484,13 @@ $RECYCLE.BIN/
 *.swp
 
 # Fotos enviadas para a API em desenvolvimento (na VPS use FOTOS_PASTA).
-# A barra no início prende a regra à raiz: sem ela, no Windows (que não diferencia
-# maiúsculas) ela escondia também src/Cobranca.Infrastructure/Dados/, onde ficam as migrations.
+# A barra no inÃ­cio prende a regra Ã  raiz: sem ela, no Windows (que nÃ£o diferencia
+# maiÃºsculas) ela escondia tambÃ©m src/Cobranca.Infrastructure/Dados/, onde ficam as migrations.
 /dados/
+
+# Deploy na VPS
+deploy/.env
+deploy/backups/
+src/Cobranca.Web/dist/
+*.tsbuildinfo
+src/Cobranca.Api/arquivos/

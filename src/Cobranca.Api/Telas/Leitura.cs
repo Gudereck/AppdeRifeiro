@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
-using Cobranca.Api.Autenticacao;
+using Cobranca.Api.Comum;
 using Cobranca.Domain;
 using Cobranca.Domain.Entidades;
 using Cobranca.Infrastructure.Dados;
@@ -14,7 +14,7 @@ public static class QuemEsta
 {
     public static Guid UsuarioId(this ClaimsPrincipal u) =>
         Guid.TryParse(u.FindFirstValue(JwtRegisteredClaimNames.Sub), out var id) ? id : Guid.Empty;
-    public static string Perfil(this ClaimsPrincipal u) => u.FindFirstValue(LoginEndpoints.ClaimPerfil) ?? "";
+    public static string Perfil(this ClaimsPrincipal u) => u.FindFirstValue(Claims.Perfil) ?? "";
     public static bool EhDono(this ClaimsPrincipal u) => u.Perfil() == nameof(PerfilUsuario.Dono);
     public static bool EhVendedor(this ClaimsPrincipal u) => u.Perfil() == nameof(PerfilUsuario.Vendedor);
 }
@@ -39,24 +39,11 @@ public static class Leitura
     }
 
     /// <summary>
-    /// Gera as mensalidades que já venceram ou vencem neste mês (depois do teste).
-    /// Ainda não há cobrança automática: as mensalidades nascem quando alguém olha a loja.
+    /// Gera as mensalidades que faltam até o mês de hoje (depois do teste). É a mesma regra do gerador diário
+    /// (GeradorDeMensalidades), então olhar a loja antes dele rodar não cria mensalidade em dobro.
     /// </summary>
-    public static bool GerarMensalidadesDevidas(Assinatura a, Plano plano, DateOnly hoje)
-    {
-        if (a.CanceladaEm.HasValue || hoje <= a.FimTeste) return false;
-        var gerou = false;
-        var mes = new DateOnly(a.FimTeste.Year, a.FimTeste.Month, 1);
-        var ate = new DateOnly(hoje.Year, hoje.Month, 1);
-        for (; mes <= ate; mes = mes.AddMonths(1))
-        {
-            var vencimento = new DateOnly(mes.Year, mes.Month, a.DiaVencimento);
-            if (vencimento <= a.FimTeste || a.Mensalidades.Any(m => m.Competencia == mes)) continue;
-            a.GerarMensalidade(mes.Year, mes.Month, plano.ValorMensal);
-            gerou = true;
-        }
-        return gerou;
-    }
+    public static bool GerarMensalidadesDevidas(Assinatura a, Plano plano, DateOnly hoje) =>
+        a.GerarMensalidadesAte(hoje, plano.ValorMensal).Count > 0;
 
     public static LojaDto Loja(Loja l, Assinatura? a, Plano? plano, DateOnly hoje)
     {

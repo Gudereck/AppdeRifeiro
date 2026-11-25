@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Security.Claims;
 using System.Security.Cryptography;
-using Cobranca.Api.Autenticacao;
+using Cobranca.Api.Comum;
 using Cobranca.Domain;
 using Cobranca.Domain.Comum;
 using Cobranca.Domain.Entidades;
@@ -18,7 +18,7 @@ public static class TelasEndpoints
 {
     public static void MapTelas(this IEndpointRouteBuilder app)
     {
-        var loja = app.MapGroup("/telas").WithTags("Telas").RequireAuthorization(p => p.RequireClaim(LoginEndpoints.ClaimLoja));
+        var loja = app.MapGroup("/telas").WithTags("Telas").RequireAuthorization() /* dono e vendedor (o admin não tem loja) */;
         loja.AddEndpointFilter(TraduzirRegras);
 
         loja.MapGet("/dados", (CobrancaDbContext db, ClaimsPrincipal quem, CancellationToken ct) => Leitura.DadosDaLoja(db, quem, ct));
@@ -29,7 +29,7 @@ public static class TelasEndpoints
         loja.MapPost("/parcelas/{id:guid}/pagamentos", Receber);
 
         // Só o dono mexe no catálogo, na equipe e nas configurações
-        var dono = loja.MapGroup("").RequireAuthorization(p => p.RequireClaim(LoginEndpoints.ClaimPerfil, nameof(PerfilUsuario.Dono)));
+        var dono = loja.MapGroup("").RequireAuthorization(Politicas.Dono);
         dono.MapPost("/produtos", CriarProduto);
         dono.MapPut("/produtos/{id:guid}/preco", (Guid id, PrecoReq r, CobrancaDbContext db, CancellationToken ct) =>
             AlterarProduto(db, id, p => p.AlterarPreco(r.Preco), ct));
@@ -56,7 +56,7 @@ public static class TelasEndpoints
         dono.MapPut("/usuarios/{id:guid}/ativo", AtivarUsuario);
         dono.MapPut("/loja", ConfigurarLoja);
 
-        AdminEndpoints.Map(app);
+        TelasAdminEndpoints.Map(app);
     }
 
     /// <summary>Regra de negócio quebrada vira 400 com a mensagem em português (sem o código RN).</summary>

@@ -42,8 +42,7 @@ public class Cliente : EntidadeDaLoja
     {
         Exigir(!string.IsNullOrWhiteSpace(nome) && !string.IsNullOrWhiteSpace(telefone), "RN-14",
             "Nome, telefone e endereço são obrigatórios.");
-        Exigir(!string.IsNullOrWhiteSpace(endereco.Logradouro) && !string.IsNullOrWhiteSpace(endereco.Numero)
-               && !string.IsNullOrWhiteSpace(endereco.Bairro), "RN-14", "Nome, telefone e endereço são obrigatórios.");
+        ValidarEndereco(endereco);
 
         Id = id;
         LojaId = lojaId;
@@ -51,6 +50,14 @@ public class Cliente : EntidadeDaLoja
         Nome = nome.Trim();
         Telefone = telefone.Trim();
         Endereco = endereco;
+    }
+
+    public void AlterarContato(string nome, string telefone)
+    {
+        Exigir(!string.IsNullOrWhiteSpace(nome) && !string.IsNullOrWhiteSpace(telefone), "RN-14",
+            "Nome, telefone e endereço são obrigatórios.");
+        Nome = nome.Trim();
+        Telefone = telefone.Trim();
     }
 
     public bool TemLocalizacao => Latitude.HasValue && Longitude.HasValue;
@@ -70,10 +77,15 @@ public class Cliente : EntidadeDaLoja
 
     public void AlterarEndereco(Endereco endereco)
     {
+        ValidarEndereco(endereco);
         Endereco = endereco;
         Latitude = Longitude = null; // o ponto antigo não vale para o endereço novo
     }
 
     /// <summary>Dúvida em aberto "Troca de vendedor": suposição é que só o dono faz.</summary>
     public void TransferirPara(Guid novoVendedorId) => VendedorId = novoVendedorId;
+
+    private static void ValidarEndereco(Endereco endereco) =>
+        Exigir(!string.IsNullOrWhiteSpace(endereco.Logradouro) && !string.IsNullOrWhiteSpace(endereco.Numero)
+               && !string.IsNullOrWhiteSpace(endereco.Bairro), "RN-14", "Nome, telefone e endereço são obrigatórios.");
 }

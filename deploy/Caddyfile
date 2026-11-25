@@ -1,0 +1,36 @@
+# ENDERECO_SITE vem do deploy/.env.
+#   ":80"            → só pelo IP, sem HTTPS (apenas para teste)
+#   "app.seudominio.com.br" → HTTPS automático (o domínio precisa apontar para a VPS)
+# SITE_PRINCIPAL (opcional): o domínio principal, que mostra a página de apresentação (deploy/site).
+#   ex.: "seudominio.com.br, www.seudominio.com.br". Vazio: o bloco abaixo não atende ninguém.
+{$ENDERECO_SITE::80} {
+	encode zstd gzip
+
+	header {
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+
+	# API: /api/produtos → http://api:8080/produtos
+	handle_path /api/* {
+		reverse_proxy api:8080
+	}
+
+	# Front (aplicação de uma página só: rota desconhecida cai no index.html)
+	handle {
+		root * /srv
+		try_files {path} /index.html
+		file_server
+	}
+}
+
+# Página de apresentação no domínio principal.
+{$SITE_PRINCIPAL:http://site-principal.invalid} {
+	encode zstd gzip
+	header -Server
+	root * /site
+	try_files {path} /index.html
+	file_server
+}

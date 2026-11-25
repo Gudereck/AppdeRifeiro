@@ -1,4 +1,4 @@
-using Cobranca.Api.Autenticacao;
+using Cobranca.Api.Comum;
 using Cobranca.Domain;
 using Cobranca.Domain.Entidades;
 using Cobranca.Infrastructure.Dados;
