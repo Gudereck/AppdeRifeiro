@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { AlertCircle, Eye, EyeOff, Loader2, LogIn, MapPinned } from 'lucide-react';
+import { AlertCircle, Eye, EyeOff, Loader2, LogIn } from 'lucide-react';
+import { SimboloVertize } from './Logo';
 import { Loja, Usuario } from '../types/domain';
 import { InstalarApp } from './InstalarApp';
 
@@ -40,10 +41,10 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ usuarios, lojas, onEnt
       {/* Lado de apresentação */}
       <div className="flex flex-col justify-between faixa-marca px-6 py-8 text-white lg:w-[44%] lg:px-12 lg:py-12">
         <div className="flex items-center gap-2.5">
-          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-400/20 ring-1 ring-inset ring-white/15">
-            <MapPinned className="h-5 w-5" />
+          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#0E2A22] ring-1 ring-inset ring-white/15">
+            <SimboloVertize versao="clara" tamanho={30} furo="#0E2A22" />
           </span>
-          <span className="text-lg font-bold">RotaCred</span>
+          <span className="text-xl font-bold tracking-tight">Vertize</span>
         </div>
         <div className="mt-8 lg:mt-0">
           <h1 className="text-3xl font-bold leading-tight tracking-tight lg:text-5xl">

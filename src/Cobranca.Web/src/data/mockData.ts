@@ -60,7 +60,7 @@ export const USUARIOS_INICIAIS: Usuario[] = [
     id: 'u-admin',
     lojaId: '',
     nome: 'Administrador do sistema',
-    email: 'admin@rotacred.com.br',
+    email: 'admin@vertize.com.br',
     perfil: 'Admin',
     ativo: true,
     inicioExpediente: '08:00',

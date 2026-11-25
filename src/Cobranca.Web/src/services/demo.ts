@@ -36,7 +36,7 @@ export function entrarDemo(email: string, senha: string): UsuarioDaApi | string 
   if (!u || senha !== SENHA_DEMO) return 'E-mail ou senha incorretos.';
   if (!u.ativo) return 'Seu acesso foi desativado. Fale com o dono da loja.';
   if (u.perfil !== 'Admin' && estado().lojas.find((l) => l.id === u.lojaId)?.statusAssinatura === 'Cancelada')
-    return 'O plano desta loja foi cancelado. Fale com o suporte do RotaCred.';
+    return 'O plano desta loja foi cancelado. Fale com o suporte da Vertize.';
   const sessao = paraSessao(u);
   guardarSessaoDemo(sessao);
   return sessao;

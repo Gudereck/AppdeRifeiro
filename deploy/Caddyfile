@@ -22,6 +22,12 @@
 	handle {
 		root * /srv
 		try_files {path} /index.html
+		# index.html e sw.js sempre conferidos no servidor: depois de um deploy, todo mundo pega a versão nova.
+		# Os arquivos de /assets têm o hash no nome (mudam de nome a cada versão), então podem ficar guardados.
+		@assets path /assets/*
+		header @assets Cache-Control "public, max-age=31536000, immutable"
+		@resto not path /assets/*
+		header @resto Cache-Control "no-cache"
 		file_server
 	}
 }

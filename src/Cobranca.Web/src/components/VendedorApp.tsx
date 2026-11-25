@@ -17,6 +17,7 @@ import {
   ShoppingBag,
   Users,
 } from 'lucide-react';
+import { SimboloVertize } from './Logo';
 import { Cliente, Loja, Parcela, Produto, Usuario, Venda } from '../types/domain';
 import {
   aguardandoAcerto,
@@ -423,11 +424,11 @@ function SeloModalidade({ venda, hoje }: { venda: Venda; hoje: string }) {
 export function Marca({ nomeLoja }: { nomeLoja?: string }) {
   return (
     <div className="flex min-w-0 items-center gap-2.5">
-      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-400/20 ring-1 ring-inset ring-white/15">
-        <Route className="h-5 w-5 text-emerald-200" />
+      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#0E2A22] ring-1 ring-inset ring-white/15">
+        <SimboloVertize versao="clara" tamanho={26} furo="#0E2A22" />
       </span>
       <div className="min-w-0 leading-tight">
-        <p className="text-sm font-bold">RotaCred</p>
+        <p className="text-sm font-bold">Vertize</p>
         {nomeLoja && <p className="truncate text-xs text-emerald-100/70">{nomeLoja}</p>}
       </div>
     </div>
